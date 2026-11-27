@@ -308,7 +308,10 @@ class RichDeliveryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_buttons_rejected_retry_only_markdown(self):
         post = AsyncMock(
-            side_effect=[qq.APIError(400, 40034025), {"id": "markdown-only"}]
+            side_effect=[
+                qq.APIError(400, qq.KEYBOARD_LIMIT_ERROR),
+                {"id": "markdown-only"},
+            ]
         )
         with (
             patch.object(
@@ -380,71 +383,155 @@ class RichDeliveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await asset["read_bytes"](), self.image_path.read_bytes())
         self.assertFalse(upload.call_args.kwargs["compress"])
 
-    async def test_ferry_failure_keeps_guess_notice_and_buttons(self):
+    async def test_ferry_failure_preserves_guess_markdown_and_sends_separate_image(
+        self,
+    ):
         view = qq.guess_presentation("来源：星之卡比 Wii", 180, "#猜盟友 ")
         with (
             patch.object(
-                qq, "_request", AsyncMock(return_value={"id": "text"})
-            ) as request,
+                self.delivery, "_post", AsyncMock(return_value={"id": "rich"})
+            ) as post,
             patch.object(
-                qq,
-                "upload_imgbed_image",
+                self.delivery,
+                "_upload_external",
                 AsyncMock(side_effect=qq.ImgbedError("forbidden")),
             ),
-            patch.object(self.delivery, "_attachment", AsyncMock()) as attachment,
+            patch.object(
+                self.delivery,
+                "_upload",
+                AsyncMock(side_effect=qq.APIError(400, qq.MEDIA_QUOTA_ERROR)),
+            ),
+            patch.object(
+                self.delivery, "_attachment", AsyncMock(return_value="attachment")
+            ) as attachment,
         ):
             sent = await self.delivery.send(
                 self.event, self.chain, view, image_delivery=qq.IMGBED_IMAGE_LINK
             )
-        self.assertEqual(sent, ["text"])
-        request.assert_awaited_once()
-        payload = request.call_args.kwargs["json"]
+        self.assertEqual(sent, ["rich", "attachment"])
+        post.assert_awaited_once()
+        payload = post.call_args.args[1]
         self.assertIn("认得这位盟友吗", payload["markdown"]["content"])
-        self.assertIn(qq.IMGBED_UNAVAILABLE, payload["markdown"]["content"])
+        self.assertIn("图片无法内嵌", payload["markdown"]["content"])
         self.assertIn("keyboard", payload)
         self.assertNotIn("force_verify_image_resource", payload["markdown"])
-        attachment.assert_not_awaited()
+        attachment.assert_awaited_once()
 
-    async def test_external_markdown_rejection_falls_back_to_plain_link(self):
-        url = "https://images.example.com/card.png"
-        for reject_plain_link in (False, True):
-            with self.subTest(reject_plain_link=reject_plain_link):
-                results = [qq.APIError(400), qq.APIError(400)]
-                if reject_plain_link:
-                    results.append(qq.APIError(400))
-                results.append({"id": "plain"})
-                with (
-                    patch.object(
-                        qq, "_request", AsyncMock(side_effect=results)
-                    ) as request,
-                    patch.object(
-                        qq, "upload_imgbed_image", AsyncMock(return_value=url)
-                    ) as upload,
-                    patch.object(
-                        self.delivery, "_attachment", AsyncMock()
-                    ) as attachment,
-                ):
-                    sent = await self.delivery.send(
-                        self.event,
-                        self.chain,
-                        self.view,
-                        image_delivery=qq.IMGBED_IMAGE_LINK,
-                    )
-                self.assertEqual(sent, ["plain"])
-                upload.assert_awaited_once()
-                attachment.assert_not_awaited()
-                plain = [
-                    call.kwargs["json"]["content"]
-                    for call in request.call_args_list
-                    if call.kwargs["json"]["msg_type"] == 0
-                ]
-                self.assertIn(url, plain[0])
-                self.assertIn("瓦豆鲁迪（NEW）", plain[-1])
-                if reject_plain_link:
-                    self.assertNotIn(url, plain[-1])
-                    self.assertIn("QQ 暂时无法发送图片外链。", plain[-1])
-                else:
-                    self.assertEqual(len(plain), 1)
+    async def test_external_rejection_keeps_original_layout_and_buttons_with_official_image(
+        self,
+    ):
+        external_url = "https://images.example.com/card.png"
+        official_url = "qqbot-media://image/v1/official"
+        with (
+            patch.object(
+                self.delivery,
+                "_post",
+                AsyncMock(
+                    side_effect=[
+                        qq.APIError(400, 40034004, "qq-trace-123"),
+                        {"id": "rich"},
+                    ]
+                ),
+            ) as post,
+            patch.object(
+                self.delivery,
+                "_upload_external",
+                AsyncMock(return_value=(external_url, 1200, 2400)),
+            ),
+            patch.object(
+                self.delivery,
+                "_upload",
+                AsyncMock(return_value=(official_url, 1200, 2400)),
+            ) as official_upload,
+            patch.object(qq, "logger") as logger,
+            patch.object(self.delivery, "_attachment", AsyncMock()) as attachment,
+        ):
+            sent = await self.delivery.send(
+                self.event, self.chain, self.view, image_delivery=qq.IMGBED_IMAGE_LINK
+            )
+        self.assertEqual(sent, ["rich"])
+        official_upload.assert_awaited_once()
+        attachment.assert_not_awaited()
+        first, second = [call.args[1] for call in post.await_args_list]
+        self.assertEqual(first["keyboard"], second["keyboard"])
+        self.assertEqual(first["msg_type"], second["msg_type"])
+        self.assertEqual(
+            first["markdown"]["content"].replace(external_url, official_url),
+            second["markdown"]["content"],
+        )
+        self.assertNotIn("force_verify_image_resource", second["markdown"])
+        warnings = str(logger.warning.call_args_list)
+        self.assertIn("图床外链", warnings)
+        self.assertIn("status=400 code=40034004 trace_id=qq-trace-123", warnings)
+        self.assertIn("改用官方素材", warnings)
+        self.assertNotIn(external_url, warnings)
+
+    async def test_plain_fallback_requires_rejection_of_markdown_without_image(self):
+        external_url = "https://images.example.com/card.png"
+        with (
+            patch.object(
+                self.delivery,
+                "_upload_external",
+                AsyncMock(return_value=(external_url, 1200, 2400)),
+            ),
+            patch.object(
+                self.delivery,
+                "_upload",
+                AsyncMock(side_effect=qq.APIError(400, qq.MEDIA_QUOTA_ERROR)),
+            ),
+            patch.object(
+                self.delivery,
+                "_post",
+                AsyncMock(
+                    side_effect=[
+                        qq.APIError(400, 40034004),
+                        qq.APIError(400),
+                        qq.APIError(400),
+                        {"id": "plain"},
+                    ]
+                ),
+            ) as post,
+            patch.object(
+                self.delivery, "_attachment", AsyncMock(return_value="attachment")
+            ),
+            patch.object(qq, "logger") as logger,
+        ):
+            sent = await self.delivery.send(
+                self.event, self.chain, self.view, image_delivery=qq.IMGBED_IMAGE_LINK
+            )
+        self.assertEqual(sent, ["attachment", "plain"])
+        payloads = [call.args[1] for call in post.await_args_list]
+        self.assertEqual([payload["msg_type"] for payload in payloads], [2, 2, 2, 0])
+        self.assertIn("keyboard", payloads[1])
+        self.assertNotIn(external_url, payloads[1]["markdown"]["content"])
+        self.assertNotIn(external_url, payloads[-1]["content"])
+        self.assertIn("回退为纯文本", str(logger.warning.call_args_list))
+
+    async def test_terminal_rejection_does_not_change_payload_and_send_again(self):
+        with (
+            patch.object(
+                self.delivery,
+                "_post",
+                AsyncMock(side_effect=qq.APIError(400, 40034006)),
+            ) as post,
+            patch.object(
+                self.delivery,
+                "_upload_external",
+                AsyncMock(
+                    return_value=("https://images.example.com/card.png", 1200, 2400)
+                ),
+            ),
+            patch.object(self.delivery, "_upload", AsyncMock()) as official_upload,
+        ):
+            with self.assertRaises(qq.APIError):
+                await self.delivery.send(
+                    self.event,
+                    self.chain,
+                    self.view,
+                    image_delivery=qq.IMGBED_IMAGE_LINK,
+                )
+        post.assert_awaited_once()
+        official_upload.assert_not_awaited()
 
     async def test_external_timeout_does_not_send_another_message(self):
         with (

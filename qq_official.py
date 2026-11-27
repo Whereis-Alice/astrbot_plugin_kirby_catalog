@@ -32,10 +32,25 @@ from .qq_imgbed import upload_image as upload_imgbed_image
 OFFICIAL_PLATFORMS = frozenset({"qq_official", "qq_official_webhook"})
 QQ_IMAGE_STORAGE = "QQ 官方图片存储"
 IMGBED_IMAGE_LINK = "自建图床外链"
-IMGBED_UNAVAILABLE = "图片暂时无法通过图床发送。"
 MEDIA_QUOTA_ERROR = 40035007
 MEDIA_CLEANUP_THRESHOLD = 90
 MEDIA_QUOTA_CHECK_INTERVAL = 60
+KEYBOARD_LIMIT_ERROR = 40034029
+IMAGE_REFERENCE_ERRORS = frozenset({40034004, 40035009, 40035010})
+TERMINAL_MESSAGE_ERRORS = frozenset(
+    {
+        40034005,
+        40034006,
+        40034024,
+        40034025,
+        40034026,
+        40034027,
+        40034100,
+        40034101,
+        40034105,
+        40034128,
+    }
+)
 MAX_PAGE_CHARS = 2800
 PAGE_TTL = 20 * 60
 MAX_PAGE_SESSIONS = 64
@@ -393,9 +408,18 @@ def _response_id(response: Any) -> str:
 class APIError(RuntimeError):
     """Keep status/code without logging remote payloads or signed URLs."""
 
-    def __init__(self, status: int, code: int = 0):
+    def __init__(self, status: int, code: int = 0, trace_id: Any = ""):
         self.status, self.code = status, code
-        super().__init__(f"QQ API status={status} code={code}")
+        trace = (
+            trace_id
+            if isinstance(trace_id, str)
+            and re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", trace_id)
+            else ""
+        )
+        super().__init__(
+            f"QQ API status={status} code={code}"
+            + (f" trace_id={trace}" if trace else "")
+        )
 
 
 async def _request(api: Any, route: Any, **kwargs: Any) -> Any:
@@ -421,8 +445,13 @@ async def _request(api: Any, route: Any, **kwargs: Any) -> Any:
                 raise RuntimeError("QQ API returned an invalid receipt") from None
             data = {}
         if not 200 <= response.status < 300:
-            code = data.get("code", 0) if isinstance(data, dict) else 0
-            raise APIError(response.status, int(code) if str(code).isdigit() else 0)
+            error = data if isinstance(data, dict) else {}
+            code = str(error.get("code") or error.get("err_code") or "")
+            raise APIError(
+                response.status,
+                int(code) if re.fullmatch(r"[0-9]{1,10}", code) else 0,
+                error.get("trace_id") or response.headers.get("X-Tps-trace-ID", ""),
+            )
         return data
 
 
@@ -439,6 +468,14 @@ def _rejected(exc: Exception) -> bool:
         "NotFoundError",
         "MethodNotAllowedError",
     }
+
+
+def _failure_detail(exc: Exception) -> str:
+    if isinstance(exc, APIError):
+        return str(exc)
+    if isinstance(exc, ImgbedError):
+        return exc.code
+    return type(exc).__name__
 
 
 class QQOfficialDelivery:
@@ -591,9 +628,9 @@ class QQOfficialDelivery:
                     )
                     if image_id not in recorded:
                         recorded.append(image_id)
-                    if isinstance(exc, (TimeoutError, aiohttp.ClientConnectionError)) or (
-                        getattr(exc, "status", 0) in {401, 403, 429}
-                    ):
+                    if isinstance(
+                        exc, (TimeoutError, aiohttp.ClientConnectionError)
+                    ) or (getattr(exc, "status", 0) in {401, 403, 429}):
                         break
                     continue
             if image_id in recorded:
@@ -687,7 +724,9 @@ class QQOfficialDelivery:
         extension, mime = formats[kind]
         return data, extension, mime, width, height
 
-    async def _upload_external(self, event: Any, image: Comp.Image) -> tuple[str, int, int]:
+    async def _upload_external(
+        self, event: Any, image: Comp.Image
+    ) -> tuple[str, int, int]:
         path = await image.convert_to_file_path()
         data, extension, mime, width, height = await asyncio.to_thread(
             self._image_data, path
@@ -881,6 +920,50 @@ class QQOfficialDelivery:
             event._has_send_oper = True
         return _response_id(response)
 
+    async def _post_markdown(
+        self,
+        event: Any,
+        body: str,
+        *,
+        keys: dict | None,
+        commands: str,
+        template: str,
+        template_key: str,
+        verify_images: bool,
+        stage: str,
+    ) -> tuple[str | None, int]:
+        if commands:
+            body = "\n\n".join(
+                filter(None, (body, escape(commands).replace("\n", "  \n")))
+            )
+        if template:
+            markdown = {
+                "custom_template_id": template,
+                "params": [{"key": template_key, "values": [body]}],
+            }
+        else:
+            markdown = {"content": body}
+        if verify_images:
+            markdown["force_verify_image_resource"] = True
+        payload = {"msg_type": 2, "markdown": markdown}
+        if keys:
+            payload["keyboard"] = keys
+        try:
+            return _response_id(await self._post(event, payload)), 0
+        except (RuntimeError, aiohttp.ClientError, OSError) as exc:
+            code = exc.code if isinstance(exc, APIError) else 0
+            rejected = _rejected(exc)
+            logger.warning(
+                "[kirby_catalog] QQ Markdown %s，阶段=%s，按钮=%s，%s",
+                "被拒绝" if rejected else "发送未确认",
+                stage,
+                bool(keys),
+                _failure_detail(exc),
+            )
+            if not rejected or code in TERMINAL_MESSAGE_ERRORS:
+                raise
+            return None, code
+
     async def send(
         self,
         event: Any,
@@ -936,169 +1019,203 @@ class QQOfficialDelivery:
             if buttons_enabled
             else None
         )
-        receipts = []
+        commands = fallback_commands(actions)
+        template = markdown_template if markdown_mode == "模板 Markdown" else ""
         external = image_delivery == IMGBED_IMAGE_LINK
+        image_indexes = [
+            index
+            for index, component in enumerate(current)
+            if isinstance(component, Comp.Image)
+        ]
+        raw = event.message_obj.raw_message
+        group = getattr(raw, "group_openid", "")
+        user = getattr(getattr(raw, "author", None), "user_openid", "")
+        verify_external = bool(group or (user and not getattr(raw, "channel_id", "")))
+
+        async def markdown_result(
+            references: dict[int, tuple[str, int, int]],
+            stage: str,
+            *,
+            verify: bool = False,
+            notice: str = "",
+            keep_buttons: bool = False,
+        ) -> str | None:
+            body = self._markdown(
+                view,
+                current,
+                references,
+                page,
+                len(pages),
+                card_display_width=card_display_width,
+                card_display_height=card_display_height,
+                image_display_width=image_display_width,
+                image_display_height=image_display_height,
+            )
+            if notice:
+                body = "\n\n".join(filter(None, (body, notice)))
+            receipt, code = await self._post_markdown(
+                event,
+                body,
+                keys=keys,
+                commands=commands if not keys or keyboard_template else "",
+                template=template,
+                template_key=template_key,
+                verify_images=verify,
+                stage=stage,
+            )
+            if (
+                receipt is None
+                and keys
+                and code not in IMAGE_REFERENCE_ERRORS
+                and (not keep_buttons or code == KEYBOARD_LIMIT_ERROR)
+            ):
+                logger.warning(
+                    "[kirby_catalog] QQ Markdown 回退为手动指令，阶段=%s", stage
+                )
+                receipt, _ = await self._post_markdown(
+                    event,
+                    body,
+                    keys=None,
+                    commands=commands,
+                    template=template,
+                    template_key=template_key,
+                    verify_images=verify,
+                    stage=stage,
+                )
+            return receipt
+
         # Bound in-flight uploads without making unrelated users wait for all
         # message sends. Serialize material API updates with the registry.
         async with self._slots:
             api = event.bot.api
-            key = "" if external else bot_key(event)
+            key = bot_key(event)
             owned: list[str] = []
-            references = {}
-            attachment = False
-            image_notice = ""
+            receipts: list[str] = []
+            attached: set[int] = set()
+
+            async def upload_references(
+                use_external: bool,
+            ) -> dict[int, tuple[str, int, int]]:
+                references = {}
+                for index in image_indexes:
+                    try:
+                        if use_external:
+                            references[index] = await self._upload_external(
+                                event, current[index]
+                            )
+                        else:
+                            references[index] = await self._upload(
+                                event, current[index], owned
+                            )
+                    except (
+                        RuntimeError,
+                        aiohttp.ClientError,
+                        OSError,
+                        ValueError,
+                        KeyError,
+                        TypeError,
+                        Image.DecompressionBombError,
+                    ) as exc:
+                        logger.warning(
+                            "[kirby_catalog] QQ Markdown %s图片上传失败，%s",
+                            "图床" if use_external else "官方素材",
+                            _failure_detail(exc),
+                        )
+                return references
+
+            async def send_attachments(indexes: list[int]) -> None:
+                for index in indexes:
+                    logger.warning("[kirby_catalog] QQ 图片改用独立附件发送")
+                    attached.add(index)
+                    try:
+                        receipts.append(
+                            await self._attachment(event, current[index], "")
+                        )
+                    except (
+                        RuntimeError,
+                        aiohttp.ClientError,
+                        OSError,
+                        ValueError,
+                    ) as exc:
+                        logger.warning(
+                            "[kirby_catalog] QQ 图片附件发送失败或未确认，%s",
+                            _failure_detail(exc),
+                        )
+
             try:
-                attached = set()
-                for index, component in enumerate(current):
-                    if isinstance(component, Comp.Image):
-                        try:
-                            if external:
-                                references[index] = await self._upload_external(
-                                    event, component
-                                )
-                            else:
-                                references[index] = await self._upload(
-                                    event, component, owned
-                                )
-                        except (
-                            RuntimeError,
-                            aiohttp.ClientError,
-                            OSError,
-                            ValueError,
-                            KeyError,
-                            TypeError,
-                            Image.DecompressionBombError,
-                        ) as exc:
-                            if external:
-                                logger.warning(
-                                    "[kirby_catalog] QQ Markdown 图床图片不可用: %s",
-                                    exc.code if isinstance(exc, ImgbedError) else type(exc).__name__,
-                                )
-                                image_notice = IMGBED_UNAVAILABLE
-                            else:
-                                logger.warning(
-                                    "[kirby_catalog] QQ Markdown 图片上传不可用，改用附件: %s",
-                                    type(exc).__name__,
-                                )
-                                attachment = True
-                body = self._markdown(
-                    view,
-                    current,
-                    references,
-                    page,
-                    len(pages),
-                    card_display_width=card_display_width,
-                    card_display_height=card_display_height,
-                    image_display_width=image_display_width,
-                    image_display_height=image_display_height,
+                references = await upload_references(external)
+                receipt = None
+                if external and image_indexes:
+                    if references:
+                        receipt = await markdown_result(
+                            references,
+                            "图床外链",
+                            verify=verify_external,
+                            keep_buttons=True,
+                        )
+                    if receipt is None:
+                        logger.warning(
+                            "[kirby_catalog] QQ 图床外链不可用，改用官方素材内嵌并保留 Markdown"
+                        )
+                        references = await upload_references(False)
+                        if references:
+                            receipt = await markdown_result(
+                                references, "官方素材内嵌回退"
+                            )
+                    if receipt is None:
+                        logger.warning(
+                            "[kirby_catalog] QQ 图片无法内嵌，保留 Markdown 和按钮并尝试独立图片"
+                        )
+                        receipt = await markdown_result(
+                            {}, "无图 Markdown 回退", notice="图片无法内嵌。"
+                        )
+                        if receipt is not None:
+                            receipts.append(receipt)
+                            await send_attachments(image_indexes)
+                            return receipts
+                else:
+                    await send_attachments(
+                        [index for index in image_indexes if index not in references]
+                    )
+                    receipt = await markdown_result(
+                        references, "官方素材" if image_indexes else "正文"
+                    )
+                if receipt is not None:
+                    receipts.append(receipt)
+                    return receipts
+
+                logger.warning("[kirby_catalog] QQ Markdown 回退为纯文本")
+                await send_attachments(
+                    [index for index in image_indexes if index not in attached]
                 )
-                if image_notice:
-                    body = "\n\n".join(filter(None, (body, image_notice)))
-                commands = fallback_commands(actions)
                 raw_text = "\n".join(
                     str(item.text) for item in current if isinstance(item, Comp.Plain)
                 )
-                if attachment:
-                    for index, component in enumerate(current):
-                        if (
-                            isinstance(component, Comp.Image)
-                            and index not in references
-                        ):
-                            receipts.append(
-                                await self._attachment(event, component, "")
-                            )
-                            attached.add(index)
-                if (not buttons_enabled or keyboard_template) and commands:
-                    body += "\n\n" + escape(commands).replace("\n", "  \n")
-                if markdown_mode == "模板 Markdown" and markdown_template:
-                    md = {
-                        "custom_template_id": markdown_template,
-                        "params": [{"key": template_key, "values": [body]}],
-                    }
-                else:
-                    md = {"content": body}
-                if external and references:
-                    raw = event.message_obj.raw_message
-                    user = getattr(getattr(raw, "author", None), "user_openid", "")
-                    if getattr(raw, "group_openid", "") or (
-                        user and not getattr(raw, "channel_id", "")
-                    ):
-                        md["force_verify_image_resource"] = True
-                payload = {"msg_type": 2, "markdown": md}
-                if keys:
-                    payload["keyboard"] = keys
+                plain = "\n\n".join(
+                    filter(
+                        None,
+                        (
+                            plain_markdown(view.intro),
+                            "" if view.replace_caption else raw_text,
+                            plain_markdown(view.summary),
+                        ),
+                    )
+                )
+                if len(pages) > 1:
+                    plain = f"第 {page}/{len(pages)} 页\n" + plain
+                if commands:
+                    plain += "\n" + commands
                 try:
-                    receipts.append(_response_id(await self._post(event, payload)))
+                    response = await self._post(
+                        event, {"msg_type": 0, "content": plain or view.heading}
+                    )
                 except (RuntimeError, aiohttp.ClientError, OSError) as exc:
-                    if not _rejected(exc):
-                        # An ambiguous network error must not send the saved
-                        # draw again. The caller can report the send failure.
-                        raise
-                    if keys:
-                        payload.pop("keyboard", None)
-                        if not keyboard_template:
-                            body += "\n\n" + escape(commands).replace("\n", "  \n")
-                        if "content" in md:
-                            md["content"] = body
-                        else:
-                            md["params"][0]["values"] = [body]
-                        try:
-                            receipts.append(
-                                _response_id(await self._post(event, payload))
-                            )
-                            return receipts
-                        except (
-                            RuntimeError,
-                            aiohttp.ClientError,
-                            OSError,
-                        ) as retry_error:
-                            if not _rejected(retry_error):
-                                raise
-                    # Only a definite API rejection permits the plain fallback.
-                    if not external:
-                        for index, component in enumerate(current):
-                            if isinstance(component, Comp.Image) and index not in attached:
-                                receipts.append(
-                                    await self._attachment(event, component, "")
-                                )
-                    plain = "\n\n".join(
-                        filter(
-                            None,
-                            (
-                                plain_markdown(view.intro),
-                                "" if view.replace_caption else raw_text,
-                                plain_markdown(view.summary),
-                                image_notice,
-                            ),
-                        )
+                    logger.warning(
+                        "[kirby_catalog] QQ 纯文本回退发送失败或未确认，%s",
+                        _failure_detail(exc),
                     )
-                    if len(pages) > 1:
-                        plain = f"第 {page}/{len(pages)} 页\n" + plain
-                    if commands:
-                        plain += "\n" + commands
-                    links = (
-                        "\n".join(url for url, _, _ in references.values())
-                        if external else ""
-                    )
-                    fallback = {"msg_type": 0, "content": plain or view.heading}
-                    if links:
-                        try:
-                            content = "\n\n".join(filter(None, (plain, links)))
-                            response = await self._post(
-                                event, dict(fallback, content=content)
-                            )
-                        except (
-                            RuntimeError, aiohttp.ClientError, OSError
-                        ) as link_error:
-                            if not _rejected(link_error):
-                                raise
-                            fallback["content"] = "\n\n".join(
-                                filter(None, (plain, "QQ 暂时无法发送图片外链。"))
-                            )
-                            response = await self._post(event, fallback)
-                    else:
-                        response = await self._post(event, fallback)
-                    receipts.append(_response_id(response))
+                    raise
+                receipts.append(_response_id(response))
                 return receipts
             finally:
                 if owned:

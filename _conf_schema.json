@@ -912,7 +912,7 @@
         "type": "string",
         "default": "QQ 官方图片存储",
         "options": ["QQ 官方图片存储", "自建图床外链"],
-        "hint": "仅用于 QQ 官方 Bot 增强输出。自建图床外链需在同一 AstrBot 启用图床摆渡 v1.1.0 或更新版本，将 astrbot_plugin_kirby_catalog 加入其跨插件来源白名单，并确保图床返回公网 HTTPS 图片直链。使用外链时，图床失败会保留文字与可用按钮。"
+        "hint": "仅用于 QQ 官方 Bot 增强输出。自建图床外链需在同一 AstrBot 启用图床摆渡 v1.1.0 或更新版本，将 astrbot_plugin_kirby_catalog 加入其跨插件来源白名单，并确保图床返回公网 HTTPS 图片直链。外链不可用时，优先用官方素材恢复原图文；仍无法内嵌时保留 Markdown 和可用按钮，并尝试单独发图。"
       },
       "qq_official_draw_card": {
         "description": "QQ 官方 Bot 抽取默认使用卡牌",
