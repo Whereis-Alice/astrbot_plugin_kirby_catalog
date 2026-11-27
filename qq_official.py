@@ -14,6 +14,7 @@ import re
 import secrets
 import shutil
 import time
+from collections import Counter
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -32,6 +33,9 @@ OFFICIAL_PLATFORMS = frozenset({"qq_official", "qq_official_webhook"})
 QQ_IMAGE_STORAGE = "QQ 官方图片存储"
 IMGBED_IMAGE_LINK = "自建图床外链"
 IMGBED_UNAVAILABLE = "图片暂时无法通过图床发送。"
+MEDIA_QUOTA_ERROR = 40035007
+MEDIA_CLEANUP_THRESHOLD = 90
+MEDIA_QUOTA_CHECK_INTERVAL = 60
 MAX_PAGE_CHARS = 2800
 PAGE_TTL = 20 * 60
 MAX_PAGE_SESSIONS = 64
@@ -444,7 +448,8 @@ class QQOfficialDelivery:
         self.readings: dict[str, ReadingSession] = {}
         self._upload_lock = asyncio.Lock()
         self._slots = asyncio.Semaphore(4)
-        self._active_owned: set[tuple[str, str]] = set()
+        self._active_owned: Counter[tuple[str, str]] = Counter()
+        self._quota_checked_at: dict[str, float] = {}
         self._owned_path = self.root / "qq_official_media.json"
 
     @staticmethod
@@ -527,8 +532,9 @@ class QQOfficialDelivery:
 
     @staticmethod
     def _owned_id(value: Any) -> str:
-        value = str(value or "")
-        return value if re.fullmatch(r"[A-Za-z0-9_-]{1,160}", value) else ""
+        if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,160}", value):
+            return value
+        return ""
 
     def _load_owned(self) -> dict:
         try:
@@ -551,7 +557,7 @@ class QQOfficialDelivery:
 
     async def _delete_locked(
         self, api: Any, key: str, ids: list[str], *, newly_uploaded: bool = False
-    ) -> None:
+    ) -> int:
         document = await asyncio.to_thread(self._load_owned)
         recorded = document.get(key, [])
         recorded = (
@@ -559,12 +565,14 @@ class QQOfficialDelivery:
             if isinstance(recorded, list)
             else []
         )
+        resolved = 0
         for image_id in ids:
             if not self._owned_id(image_id) or (
                 image_id not in recorded and not newly_uploaded
             ):
                 continue
-            if not newly_uploaded and (key, image_id) in self._active_owned:
+            # The sender's own reference is still held while it finishes cleanup.
+            if self._active_owned[(key, image_id)] > (1 if newly_uploaded else 0):
                 continue
             try:
                 await _request(
@@ -583,11 +591,66 @@ class QQOfficialDelivery:
                     )
                     if image_id not in recorded:
                         recorded.append(image_id)
+                    if isinstance(exc, (TimeoutError, aiohttp.ClientConnectionError)) or (
+                        getattr(exc, "status", 0) in {401, 403, 429}
+                    ):
+                        break
                     continue
             if image_id in recorded:
                 recorded.remove(image_id)
+            resolved += 1
         document[key] = recorded
-        await asyncio.to_thread(self._save_owned, document)
+        try:
+            await asyncio.to_thread(self._save_owned, document)
+        except OSError as exc:
+            logger.warning(
+                "[kirby_catalog] QQ 素材清理记录保存失败: %s", type(exc).__name__
+            )
+        return resolved
+
+    async def _reclaim_storage_locked(
+        self, api: Any, key: str, *, full: bool = False
+    ) -> int:
+        document = await asyncio.to_thread(self._load_owned)
+        recorded = document.get(key, [])
+        if not isinstance(recorded, list):
+            return 0
+        candidates = [
+            image_id
+            for value in recorded
+            if (image_id := self._owned_id(value))
+            and not self._active_owned[(key, image_id)]
+        ]
+        if not candidates:
+            return 0
+
+        now = time.monotonic()
+        if not full and now >= self._quota_checked_at.get(key, 0):
+            self._quota_checked_at[key] = now + MEDIA_QUOTA_CHECK_INTERVAL
+            try:
+                listing = await _request(api, _route("GET", "/v2/media-images"))
+                # QQ reports total usage, but ownership comes from our registry.
+                total = listing.get("total") if isinstance(listing, dict) else None
+                full = type(total) is int and total >= MEDIA_CLEANUP_THRESHOLD
+            except (RuntimeError, aiohttp.ClientError, OSError, ValueError) as exc:
+                logger.warning(
+                    "[kirby_catalog] QQ 素材用量查询失败: %s", type(exc).__name__
+                )
+        return await self._delete_locked(
+            api, key, candidates if full else candidates[:1]
+        )
+
+    async def _upload_request_locked(
+        self, api: Any, key: str, route: Any, payload: dict
+    ) -> Any:
+        try:
+            return await _request(api, route, json=payload)
+        except APIError as exc:
+            if exc.code != MEDIA_QUOTA_ERROR:
+                raise
+            if not await self._reclaim_storage_locked(api, key, full=True):
+                raise
+        return await _request(api, route, json=payload)
 
     async def _cleanup(
         self, api: Any, key: str, ids: list[str], *, newly_uploaded: bool = False
@@ -639,17 +702,21 @@ class QQOfficialDelivery:
             self._image_data, path
         )
         md5 = hashlib.md5(data).hexdigest()
-        prepared = await _request(
-            api,
-            _route("POST", "/v2/media-images/prepare"),
-            json={
-                "file_name": f"kirby-catalog-{md5}.{extension}",
-                "file_size": len(data),
-                "content_type": mime,
-                "md5": md5,
-                "sha1": hashlib.sha1(data).hexdigest(),
-            },
-        )
+        key = bot_key(event)
+        async with self._upload_lock:
+            await self._reclaim_storage_locked(api, key)
+            prepared = await self._upload_request_locked(
+                api,
+                key,
+                _route("POST", "/v2/media-images/prepare"),
+                {
+                    "file_name": f"kirby-catalog-{md5}.{extension}",
+                    "file_size": len(data),
+                    "content_type": mime,
+                    "md5": md5,
+                    "sha1": hashlib.sha1(data).hexdigest(),
+                },
+            )
         parsed = urlsplit(str(prepared["presigned_url"]))
         if (
             parsed.scheme != "https"
@@ -675,18 +742,18 @@ class QQOfficialDelivery:
             etag = response.headers.get("ETag", "").strip('"').lower()
             if etag != md5:
                 raise ValueError("Platform upload ETag does not match the image")
-        completed = await _request(
-            api,
-            _route("POST", "/v2/media-images/complete"),
-            json={"upload_id": prepared["upload_id"], "md5": etag},
-        )
-        image_id = self._owned_id(completed.get("image_id"))
-        if not image_id:
-            raise ValueError("Missing platform image identity")
-        owned.append(image_id)
-        key = bot_key(event)
-        self._active_owned.add((key, image_id))
         async with self._upload_lock:
+            completed = await self._upload_request_locked(
+                api,
+                key,
+                _route("POST", "/v2/media-images/complete"),
+                {"upload_id": prepared["upload_id"], "md5": etag},
+            )
+            image_id = self._owned_id(completed.get("image_id"))
+            if not image_id:
+                raise ValueError("Missing platform image identity")
+            owned.append(image_id)
+            self._active_owned[(key, image_id)] += 1
             document = await asyncio.to_thread(self._load_owned)
             recorded = document.get(key, [])
             document[key] = list(
@@ -870,16 +937,10 @@ class QQOfficialDelivery:
         receipts = []
         external = image_delivery == IMGBED_IMAGE_LINK
         # Bound in-flight uploads without making unrelated users wait for all
-        # message sends. Only the ownership registry is serialized.
+        # message sends. Serialize material API updates with the registry.
         async with self._slots:
             api = event.bot.api
             key = "" if external else bot_key(event)
-            if not external and callable(
-                getattr(getattr(api, "_http", None), "request", None)
-            ):
-                recorded = (await asyncio.to_thread(self._load_owned)).get(key, [])
-                if isinstance(recorded, list) and recorded:
-                    await self._cleanup(api, key, recorded[:1])
             owned: list[str] = []
             references = {}
             attachment = False
@@ -1042,6 +1103,8 @@ class QQOfficialDelivery:
                     try:
                         await self._cleanup(api, key, owned, newly_uploaded=True)
                     finally:
-                        self._active_owned.difference_update(
-                            (key, image_id) for image_id in owned
-                        )
+                        for image_id in owned:
+                            active_key = (key, image_id)
+                            self._active_owned[active_key] -= 1
+                            if self._active_owned[active_key] <= 0:
+                                self._active_owned.pop(active_key, None)

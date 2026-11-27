@@ -587,14 +587,130 @@ class RichDeliveryTests(unittest.IsolatedAsyncioTestCase):
     async def test_active_image_cannot_be_deleted_by_another_request(self):
         key = qq.bot_key(self.event)
         self.delivery._save_owned({key: ["active"]})
-        self.delivery._active_owned.add((key, "active"))
+        self.delivery._active_owned[(key, "active")] = 2
         with patch.object(qq, "_request", AsyncMock()) as request:
             await self.delivery._delete_owned(self.event.bot.api, key, ["active"])
+            await self.delivery._delete_owned(
+                self.event.bot.api, key, ["active"], newly_uploaded=True
+            )
             request.assert_not_called()
+            self.delivery._active_owned[(key, "active")] = 1
             await self.delivery._delete_owned(
                 self.event.bot.api, key, ["active"], newly_uploaded=True
             )
             self.assertEqual(request.await_count, 1)
+
+    async def test_near_quota_clears_only_inactive_registered_images(self):
+        key = qq.bot_key(self.event)
+        registry = {key: ["active", "old-1", "old-2"], "other-bot": ["other"]}
+        self.delivery._save_owned(registry)
+        self.delivery._active_owned[(key, "active")] = 1
+        listing = {
+            "total": 90,
+            "next_cursor": "more",
+            "images": [
+                {
+                    "image_id": "unregistered",
+                    "file_name": f"kirby-catalog-{'a' * 32}.png",
+                }
+            ],
+        }
+        with patch.object(
+            qq, "_request", AsyncMock(side_effect=[listing, {}, {}])
+        ) as request:
+            cleared = await self.delivery._reclaim_storage_locked(
+                self.event.bot.api, key
+            )
+        self.assertEqual(cleared, 2)
+        routes = [call.args[1] for call in request.call_args_list]
+        self.assertEqual(
+            (routes[0].method, routes[0].path), ("GET", "/v2/media-images")
+        )
+        self.assertEqual(
+            [route.parameters["image_id"] for route in routes[1:]], ["old-1", "old-2"]
+        )
+        self.assertEqual(
+            self.delivery._load_owned(), {key: ["active"], "other-bot": ["other"]}
+        )
+
+    async def test_below_quota_limits_usage_queries_and_cleans_one_at_a_time(self):
+        key = qq.bot_key(self.event)
+        self.delivery._save_owned({key: ["old-1", "old-2", "old-3"]})
+        with patch.object(
+            qq, "_request", AsyncMock(side_effect=[{"total": 89}, {}, {}])
+        ) as request:
+            await self.delivery._reclaim_storage_locked(self.event.bot.api, key)
+            await self.delivery._reclaim_storage_locked(self.event.bot.api, key)
+        self.assertEqual(
+            [call.args[1].method for call in request.call_args_list],
+            ["GET", "DELETE", "DELETE"],
+        )
+        self.assertEqual(self.delivery._load_owned()[key], ["old-3"])
+
+    async def test_full_quota_retries_prepare_or_complete_once_then_keeps_uploading(
+        self,
+    ):
+        key = qq.bot_key(self.event)
+        digest = hashlib.md5(self.image_path.read_bytes()).hexdigest()
+        for stage in ("prepare", "complete"):
+            with self.subTest(stage=stage):
+                self.delivery._save_owned({key: ["routine", "rescue"]})
+                self.delivery._quota_checked_at[key] = time.monotonic() + 60
+                calls = []
+
+                async def request(_api, route, **kwargs):
+                    operation = route.path.rsplit("/", 1)[-1]
+                    entry = (
+                        operation,
+                        route.parameters.get("image_id"),
+                        kwargs.get("json"),
+                    )
+                    rejected = operation == stage and not any(
+                        old[0] == stage for old in calls
+                    )
+                    calls.append(entry)
+                    if rejected:
+                        raise qq.APIError(400, qq.MEDIA_QUOTA_ERROR)
+                    if operation == "prepare":
+                        return {
+                            "upload_id": "upload-1",
+                            "presigned_url": "https://bucket.myqcloud.com/x",
+                        }
+                    if operation == "complete":
+                        return {"image_id": "new", "url": "qqbot-media://image/v1/new"}
+                    return {}
+
+                cos = MagicMock()
+                cos.__aenter__ = AsyncMock(return_value=cos)
+                cos.__aexit__ = AsyncMock(return_value=False)
+                cos.put.return_value = Response(headers={"ETag": digest})
+                with (
+                    patch.object(qq, "_request", side_effect=request),
+                    patch.object(qq.aiohttp, "ClientSession", return_value=cos),
+                ):
+                    owned = []
+                    await self.delivery._upload(self.event, self.image, owned)
+                operations = [operation for operation, _, _ in calls]
+                before = operations.index(stage)
+                self.assertEqual(
+                    operations[before : before + 3], [stage, "delete", stage]
+                )
+                self.assertEqual(calls[before + 1][1], "rescue")
+                self.assertEqual(calls[before][2], calls[before + 2][2])
+                self.assertEqual(owned, ["new"])
+                cos.put.assert_called_once()
+
+    async def test_quota_full_with_no_safe_candidates_does_not_retry_or_delete(self):
+        key = qq.bot_key(self.event)
+        self.delivery._active_owned[(key, "active")] = 1
+        self.delivery._save_owned({key: ["active"], "other-bot": ["other"]})
+        error = qq.APIError(400, qq.MEDIA_QUOTA_ERROR)
+        with patch.object(qq, "_request", AsyncMock(side_effect=error)) as request:
+            with self.assertRaises(qq.APIError) as raised:
+                await self.delivery._upload(self.event, self.image, [])
+        self.assertIs(raised.exception, error)
+        request.assert_awaited_once()
+        self.assertTrue(request.call_args.args[1].path.endswith("/prepare"))
 
     async def test_failed_cleanup_remains_for_retry_and_expired_is_removed(self):
         key = qq.bot_key(self.event)
