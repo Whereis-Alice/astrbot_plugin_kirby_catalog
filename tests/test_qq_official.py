@@ -603,41 +603,51 @@ class RichDeliveryTests(unittest.IsolatedAsyncioTestCase):
     async def test_near_quota_clears_only_inactive_registered_images(self):
         key = qq.bot_key(self.event)
         registry = {key: ["active", "old-1", "old-2"], "other-bot": ["other"]}
-        self.delivery._save_owned(registry)
         self.delivery._active_owned[(key, "active")] = 1
         listing = {
-            "total": 90,
             "next_cursor": "more",
             "images": [
                 {
                     "image_id": "unregistered",
                     "file_name": f"kirby-catalog-{'a' * 32}.png",
+                    "created_at": "1792051409",
+                    "expires_at": "1792656210",
                 }
             ],
         }
-        with patch.object(
-            qq, "_request", AsyncMock(side_effect=[listing, {}, {}])
-        ) as request:
-            cleared = await self.delivery._reclaim_storage_locked(
-                self.event.bot.api, key
-            )
-        self.assertEqual(cleared, 2)
-        routes = [call.args[1] for call in request.call_args_list]
-        self.assertEqual(
-            (routes[0].method, routes[0].path), ("GET", "/v2/media-images")
-        )
-        self.assertEqual(
-            [route.parameters["image_id"] for route in routes[1:]], ["old-1", "old-2"]
-        )
-        self.assertEqual(
-            self.delivery._load_owned(), {key: ["active"], "other-bot": ["other"]}
-        )
+        for total in (90, "90"):
+            with (
+                self.subTest(total=total),
+                patch.object(
+                    qq,
+                    "_request",
+                    AsyncMock(side_effect=[dict(listing, total=total), {}, {}]),
+                ) as request,
+            ):
+                self.delivery._save_owned(registry)
+                self.delivery._quota_checked_at.clear()
+                cleared = await self.delivery._reclaim_storage_locked(
+                    self.event.bot.api, key
+                )
+                self.assertEqual(cleared, 2)
+                routes = [call.args[1] for call in request.call_args_list]
+                self.assertEqual(
+                    (routes[0].method, routes[0].path), ("GET", "/v2/media-images")
+                )
+                self.assertEqual(
+                    [route.parameters["image_id"] for route in routes[1:]],
+                    ["old-1", "old-2"],
+                )
+                self.assertEqual(
+                    self.delivery._load_owned(),
+                    {key: ["active"], "other-bot": ["other"]},
+                )
 
     async def test_below_quota_limits_usage_queries_and_cleans_one_at_a_time(self):
         key = qq.bot_key(self.event)
         self.delivery._save_owned({key: ["old-1", "old-2", "old-3"]})
         with patch.object(
-            qq, "_request", AsyncMock(side_effect=[{"total": 89}, {}, {}])
+            qq, "_request", AsyncMock(side_effect=[{"total": "89"}, {}, {}])
         ) as request:
             await self.delivery._reclaim_storage_locked(self.event.bot.api, key)
             await self.delivery._reclaim_storage_locked(self.event.bot.api, key)

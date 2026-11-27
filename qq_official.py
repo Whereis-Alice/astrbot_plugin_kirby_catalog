@@ -631,6 +631,8 @@ class QQOfficialDelivery:
                 listing = await _request(api, _route("GET", "/v2/media-images"))
                 # QQ reports total usage, but ownership comes from our registry.
                 total = listing.get("total") if isinstance(listing, dict) else None
+                if isinstance(total, str) and re.fullmatch(r"[0-9]{1,20}", total):
+                    total = int(total)
                 full = type(total) is int and total >= MEDIA_CLEANUP_THRESHOLD
             except (RuntimeError, aiohttp.ClientError, OSError, ValueError) as exc:
                 logger.warning(
