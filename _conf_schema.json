@@ -907,6 +907,13 @@
         "default": true,
         "hint": "适用于 qq_official / qq_official_webhook。群聊、单聊原生 Markdown 已开放；频道需相应权限。明确被平台拒绝时自动回退，不影响已保存的抽取结果。"
       },
+      "qq_official_image_delivery": {
+        "description": "图文发送方式",
+        "type": "string",
+        "default": "QQ 官方图片存储",
+        "options": ["QQ 官方图片存储", "自建图床外链"],
+        "hint": "仅用于 QQ 官方 Bot 增强输出。自建图床外链需在同一 AstrBot 启用图床摆渡 v1.1.0 或更新版本，将 astrbot_plugin_kirby_catalog 加入其跨插件来源白名单，并确保图床返回公网 HTTPS 图片直链。使用外链时，图床失败会保留文字与可用按钮。"
+      },
       "qq_official_draw_card": {
         "description": "QQ 官方 Bot 抽取默认使用卡牌",
         "type": "bool",

@@ -86,6 +86,7 @@ from .qq_official import (
     Presentation as QQPresentation,
 )
 from .qq_official import (
+    QQ_IMAGE_STORAGE,
     QQOfficialDelivery,
 )
 from .qq_official import (
@@ -271,7 +272,7 @@ class WikiTranslationIncompleteError(RuntimeError):
     PLUGIN_ID,
     "Whereis-Alice",
     "星之卡比盟友抽取、收藏图鉴与三百科查询插件",
-    "4.13.3",
+    "4.14.0",
     "https://github.com/Whereis-Alice/astrbot_plugin_kirby_catalog",
 )
 class KirbyCatalogPlugin(Star):
@@ -1899,12 +1900,13 @@ class KirbyCatalogPlugin(Star):
             return None
         delivery = getattr(self, "_qq_delivery", None)
         if delivery is None:
-            delivery = QQOfficialDelivery(Path(root))
+            delivery = QQOfficialDelivery(Path(root), self.context)
             self._qq_delivery = delivery
         return delivery
 
     def _qq_send_options(self) -> dict[str, Any]:
         return {
+            "image_delivery": self._config_value("qq_official_image_delivery", QQ_IMAGE_STORAGE),
             "markdown_mode": str(self._config_value("qq_official_markdown_mode", "原生 Markdown")),
             "markdown_template": str(self._config_value("qq_official_markdown_template_id", "") or "").strip(),
             "template_key": str(self._config_value("qq_official_markdown_template_key", "content") or "content").strip(),

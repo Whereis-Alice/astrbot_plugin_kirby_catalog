@@ -327,6 +327,157 @@ class RichDeliveryTests(unittest.IsolatedAsyncioTestCase):
         )
         attached.assert_not_called()
 
+    async def test_ferry_external_image_keeps_caption_and_buttons_without_qq_storage(
+        self,
+    ):
+        context = SimpleNamespace(
+            get_registered_star=MagicMock(
+                return_value=SimpleNamespace(
+                    star_cls=SimpleNamespace(
+                        upload_asset=AsyncMock(
+                            return_value={
+                                "success": True,
+                                "url": "https://images.example.com/card.png",
+                            }
+                        )
+                    )
+                )
+            )
+        )
+        delivery = qq.QQOfficialDelivery(self.root, context)
+        with (
+            patch.object(
+                qq, "_request", AsyncMock(return_value={"id": "external"})
+            ) as request,
+            patch.object(delivery, "_load_owned") as registry,
+            patch.object(delivery, "_attachment", AsyncMock()) as attachment,
+        ):
+            sent = await delivery.send(
+                self.event, self.chain, self.view, image_delivery=qq.IMGBED_IMAGE_LINK
+            )
+        self.assertEqual(sent, ["external"])
+        request.assert_awaited_once()
+        route = request.call_args.args[1]
+        self.assertEqual(route.path, "/v2/groups/{group_openid}/messages")
+        payload = request.call_args.kwargs["json"]
+        self.assertTrue(payload["markdown"]["force_verify_image_resource"])
+        body = payload["markdown"]["content"]
+        self.assertIn("瓦豆鲁迪（NEW）", body)
+        self.assertIn(
+            "![盟友卡牌 #210px #420px](https://images.example.com/card.png)", body
+        )
+        self.assertIn("keyboard", payload)
+        registry.assert_not_called()
+        attachment.assert_not_awaited()
+        context.get_registered_star.assert_called_once_with(
+            "astrbot_plugin_imgbed_ferry"
+        )
+        upload = context.get_registered_star.return_value.star_cls.upload_asset
+        event, asset = upload.call_args.args
+        self.assertIs(event, self.event)
+        self.assertEqual(asset["provider"], "astrbot_plugin_kirby_catalog")
+        self.assertTrue(asset["filename"].startswith("kirby-image-"))
+        self.assertEqual(await asset["read_bytes"](), self.image_path.read_bytes())
+        self.assertFalse(upload.call_args.kwargs["compress"])
+
+    async def test_ferry_failure_keeps_guess_notice_and_buttons(self):
+        view = qq.guess_presentation("来源：星之卡比 Wii", 180, "#猜盟友 ")
+        with (
+            patch.object(
+                qq, "_request", AsyncMock(return_value={"id": "text"})
+            ) as request,
+            patch.object(
+                qq,
+                "upload_imgbed_image",
+                AsyncMock(side_effect=qq.ImgbedError("forbidden")),
+            ),
+            patch.object(self.delivery, "_attachment", AsyncMock()) as attachment,
+        ):
+            sent = await self.delivery.send(
+                self.event, self.chain, view, image_delivery=qq.IMGBED_IMAGE_LINK
+            )
+        self.assertEqual(sent, ["text"])
+        request.assert_awaited_once()
+        payload = request.call_args.kwargs["json"]
+        self.assertIn("认得这位盟友吗", payload["markdown"]["content"])
+        self.assertIn(qq.IMGBED_UNAVAILABLE, payload["markdown"]["content"])
+        self.assertIn("keyboard", payload)
+        self.assertNotIn("force_verify_image_resource", payload["markdown"])
+        attachment.assert_not_awaited()
+
+    async def test_external_markdown_rejection_falls_back_to_plain_link(self):
+        url = "https://images.example.com/card.png"
+        for reject_plain_link in (False, True):
+            with self.subTest(reject_plain_link=reject_plain_link):
+                results = [qq.APIError(400), qq.APIError(400)]
+                if reject_plain_link:
+                    results.append(qq.APIError(400))
+                results.append({"id": "plain"})
+                with (
+                    patch.object(
+                        qq, "_request", AsyncMock(side_effect=results)
+                    ) as request,
+                    patch.object(
+                        qq, "upload_imgbed_image", AsyncMock(return_value=url)
+                    ) as upload,
+                    patch.object(
+                        self.delivery, "_attachment", AsyncMock()
+                    ) as attachment,
+                ):
+                    sent = await self.delivery.send(
+                        self.event,
+                        self.chain,
+                        self.view,
+                        image_delivery=qq.IMGBED_IMAGE_LINK,
+                    )
+                self.assertEqual(sent, ["plain"])
+                upload.assert_awaited_once()
+                attachment.assert_not_awaited()
+                plain = [
+                    call.kwargs["json"]["content"]
+                    for call in request.call_args_list
+                    if call.kwargs["json"]["msg_type"] == 0
+                ]
+                self.assertIn(url, plain[0])
+                self.assertIn("瓦豆鲁迪（NEW）", plain[-1])
+                if reject_plain_link:
+                    self.assertNotIn(url, plain[-1])
+                    self.assertIn("QQ 暂时无法发送图片外链。", plain[-1])
+                else:
+                    self.assertEqual(len(plain), 1)
+
+    async def test_external_timeout_does_not_send_another_message(self):
+        with (
+            patch.object(
+                qq, "_request", AsyncMock(side_effect=TimeoutError())
+            ) as request,
+            patch.object(
+                qq,
+                "upload_imgbed_image",
+                AsyncMock(return_value="https://images.example.com/card.png"),
+            ),
+        ):
+            with self.assertRaises(TimeoutError):
+                await self.delivery.send(
+                    self.event,
+                    self.chain,
+                    self.view,
+                    image_delivery=qq.IMGBED_IMAGE_LINK,
+                )
+        request.assert_awaited_once()
+
+    def test_nested_image_delivery_defaults_and_override(self):
+        plugin = make_plugin(ENTRY)
+        self.assertEqual(
+            plugin._qq_send_options()["image_delivery"], qq.QQ_IMAGE_STORAGE
+        )
+        plugin.config = {
+            "qq_official_settings": {"qq_official_image_delivery": qq.IMGBED_IMAGE_LINK}
+        }
+        self.assertEqual(
+            plugin._qq_send_options()["image_delivery"], qq.IMGBED_IMAGE_LINK
+        )
+
     async def test_legacy_forbidden_is_definite_rejection(self):
         self.assertTrue(qq._rejected(ForbiddenError("permission denied")))
         self.assertFalse(qq._rejected(ServerError("unknown status")))
