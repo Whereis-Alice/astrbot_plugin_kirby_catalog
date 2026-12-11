@@ -1,231 +1,78 @@
 {
   "draw_settings": {
-    "description": "抽取与图鉴设置",
+    "description": "抽取与图鉴",
     "type": "object",
     "items": {
-        "daily_ally_group_whitelist": {
-          "description": "今日盟友群白名单",
-          "type": "list",
-          "default": [],
-          "hint": "留空对所有群开放。填写后，只有名单内的群响应今日盟友及其别名、Bot今日盟友和 Bot 抽取工具，名单外不抽取、不扣次数；私聊也不抽取。OneBot 填 QQ 群号，官方 Bot 填群 OpenID，已关联旧群时也可填旧群号。只限制抽卡，资料查询与图鉴不受影响。"
-        },
-        "daily_draw_limit": {
-          "description": "每个身份每日抽取次数",
-          "type": "int",
-          "default": 3,
-          "min": 1,
-          "max": 100,
-          "hint": "普通群友和 Bot 按各自独立身份计数，默认均为每天 3 次。"
-        },
-        "allow_duplicate_draw": {
-          "description": "允许抽到重复盟友",
-          "type": "bool",
-          "default": true,
-          "hint": "开启时保持现有机制：可能抽到已解锁的盟友，连续 2 次未出新后保底出新。关闭后只要还有未解锁的盟友就必定抽到新盟友，全部解锁后才会重复，此时文案显示“（已全部解锁）”。"
-        },
-        "draw_message_template": {
-          "description": "今日盟友抽取文案模板",
-          "type": "text",
-          "default": "{nickname}，你今天的盟友是 {name}{flags}，图鉴编号 #{id}{source_text}。\n今日剩余次数：{remaining}",
-          "hint": "支持 {nickname}、{name}、{id}、{source}、{source_text}、{flags}、{remaining}。source_text 会在有出处时自动生成“，首次登场于《作品》”；模板无效时自动使用默认文案。"
-        },
-        "ally_draw_output_mode": {
-          "description": "今日盟友输出方式",
-          "type": "string",
-          "options": ["文字＋素材", "精美卡片", "卡片＋文字"],
-          "default": "文字＋素材",
-          "hint": "同时作用于今日盟友、Bot今日盟友及 Bot 抽取工具。精美卡片配文显示昵称、中文名称（无中文时用英文）、NEW／重复、剩余次数／当日额度及进度；引用素材、简介和百科的说明合并为一行。Bot 直接以“我今天的盟友是”开头。卡片＋文字保留主体自定义文案。生成失败会使用原文字与素材，不会重新抽取或重复扣次数。"
-        },
-        "ally_draw_card_theme": {
-          "description": "今日盟友卡片主题",
-          "type": "string",
-          "options": ["卡比卡面随机", "游戏王卡面随机", "星愿收藏", "银河档案", "梦泉琉璃", "毛线物语", "波普漫画", "星海航记"],
-          "default": "卡比卡面随机",
-          "hint": "两套随机模式分别选择：卡比卡面随机从原有六款中选择；游戏王卡面随机从模板的五种卡纸中选择，星级独立在 1–12 星间等概率随机。也可固定原有卡比主题。随机仅影响外观，不额外抽角色或扣次数。旧“随机主题（自动）”配置继续兼容为卡比随机。游戏王固定 1080×1680，简介最多十行节选，使用随包字体；卡比卡面按内容加长，需系统中文字体。"
-        },
-        "ally_draw_card_random_themes": {
-          "description": "卡比卡面随机池（可多选）",
-          "type": "list",
-          "render_type": "checkbox",
-          "options": ["星愿收藏", "银河档案", "梦泉琉璃", "毛线物语", "波普漫画", "星海航记"],
-          "default": ["星愿收藏", "银河档案", "梦泉琉璃", "毛线物语", "波普漫画", "星海航记"],
-          "hint": "仅在“卡比卡面随机”时生效，不参与游戏王卡面的选择。默认六款全部参加；只选一款时固定使用，留空或全部无效时使用全部六款。每次独立选择，可能连续相同；重复配置项不增加权重。"
-        },
-        "ally_draw_card_description_enabled": {
-          "description": "今日盟友卡片显示简介",
-          "type": "bool",
-          "default": true,
-          "hint": "卡面优先读取管理员人工简介，其次读取插件内置资料；独立于文字消息的简介开关，关闭文字简介仍会显示卡面简介。关闭此项或没有资料时隐藏简介区域。适用于普通用户和 Bot 的两种卡片模式。"
-        },
-        "ally_draw_card_description_max_chars": {
-          "description": "今日盟友卡片简介最大字数",
-          "type": "int",
-          "default": 1000,
-          "min": 0,
-          "max": 2000,
-          "hint": "独立于文字简介长度限制，默认最多 1000 字。卡片按内容自动加长，保留段落；0 表示使用卡面的安全上限 2000 字。超出 40 行会标明节选，可引用回复“查看简介”继续阅读。"
-        },
-        "random_message_template": {
-          "description": "随机盟友基础文案模板",
-          "type": "text",
-          "default": "随机查看的盟友是 {name}，图鉴编号 #{id}{source_text}。",
-          "hint": "支持 {name}、{id}、{source}、{source_text}。简介、百科提示和图片会在此基础上继续编排。"
-        },
-        "lookup_message_template": {
-          "description": "精准查盟友基础文案模板",
-          "type": "text",
-          "default": "查询到的盟友是 {name}，图鉴编号 #{id}{source_text}。",
-          "hint": "用于“查盟友 <名称或编号>”。支持 {name}、{id}、{source}、{source_text}；该查询不会抽取、解锁或消耗次数。"
-        },
-        "query_message_template": {
-          "description": "查盟友基础文案模板",
-          "type": "text",
-          "default": "{nickname} 今天的盟友是 {name}，图鉴编号 #{id}{source_text}{unlock_text}。",
-          "hint": "支持 {nickname}、{name}、{id}、{source}、{source_text}、{unlock_date}、{unlock_text}。"
-        },
-        "ally_description_enabled": {
-          "description": "今日盟友、随机盟友和查盟友文字消息显示简介",
-          "type": "bool",
-          "default": true,
-          "hint": "仅控制消息文字中的简介。今日盟友卡面的简介由独立开关控制；引用消息回复“查看简介”始终可读取已有资料。"
-        },
-        "ally_description_max_chars": {
-          "description": "盟友简介最大字数",
-          "type": "int",
-          "default": 600,
-          "min": 0,
-          "max": 10000,
-          "hint": "今日盟友、随机盟友、查盟友和查看简介共用此限制。超过后以“... ...”结尾；设为 0 时不截断。"
-        },
-        "ally_description_view_mode": {
-          "description": "查看简介的回复形式",
-          "type": "string",
-          "options": [
-            "普通消息",
-            "合并转发",
-            "简介卡片"
-          ],
-          "default": "普通消息",
-          "hint": "仅影响查看简介指令。合并转发和单张简介卡片可减少长简介刷屏；卡片渲染失败时自动回退为普通消息。QQ 官方 Bot 开启增强输出时使用原生 Markdown 分段阅读，关闭增强后遵循此配置。"
-        },
-        "ally_description_card_template": {
-          "description": "查看简介卡片模板",
-          "type": "string",
-          "options": [
-            "梦之泉",
-            "卡比粉彩",
-            "瓦豆鲁迪",
-            "星际档案"
-          ],
-          "default": "卡比粉彩",
-          "hint": "选择“简介卡片”回复形式时使用的高分辨率 HTML 视觉模板。"
-        },
-        "ally_wiki_hint_enabled": {
-          "description": "盟友消息显示引用查询百科的提示",
-          "type": "bool",
-          "default": true,
-          "hint": "卡牌模式中控制合并提示是否包含“卡比百科”；素材与查看简介的提示仍显示。其他消息继续使用自定义百科提示文案。"
-        },
-        "ally_wiki_hint_text": {
-          "description": "引用查询百科的提示文案",
-          "type": "text",
-          "default": "详细信息引用本条消息并回复卡比百科即可查看（查百科会比较慢）",
-          "hint": "用于原文字消息。两种今日盟友卡牌模式统一使用单行引用命令列表，避免重复提示。"
-        },
-        "ally_detail_template": {
-          "description": "盟友详情内容编排模板",
-          "type": "text",
-          "default": "{base}{description_block}{wiki_hint_block}",
-          "hint": "支持 {base}、{description}、{description_block}、{wiki_hint}、{wiki_hint_block}。带 block 的变量会自动包含换行和“简介：”标题；素材图片始终放在文字之后。"
-        },
-        "bot_draw_enabled": {
-          "description": "允许 Bot 使用独立身份抽取盟友",
-          "type": "bool",
-          "default": true,
-          "hint": "启用 Bot今日盟友 命令和 kirby_catalog_draw_bot_ally LLM 工具。Bot 数据按群独立保存，不占用群友次数；每日可抽次数与“每人每日抽取次数”共用，默认均为 3 次。LLM 工具调用后会按今日盟友输出设置在当前群发送结果。"
-        },
-        "bot_draw_nickname": {
-          "description": "Bot 抽取身份显示名称",
-          "type": "string",
-          "default": "星之卡比图鉴"
-        },
-        "bot_draw_identity": {
-          "description": "Bot 抽取稳定身份 ID（可选）",
-          "type": "string",
-          "default": "",
-          "hint": "默认会从当前 QQ/OneBot 协议端（NapCat / LLBot / SnowLuma 等）连接自动识别 Bot QQ 号，手动命令与未来任务共用同一身份和每日次数。仅在多账号或特殊连接方式下无法自动识别时填写 Bot QQ 号；不要填写 bot_ 前缀。"
-        },
-        "bot_draw_llm_vision_enabled": {
-          "description": "让 LLM 查看 Bot 的素材图和盟友图鉴",
-          "type": "bool",
-          "default": true,
-          "hint": "启用后，Bot 抽取和查看 Bot 图鉴的 LLM 工具会先在群内发送结果，再把同一份素材或图鉴页的轻量化副本和完整文字作为工具结果提供给支持视觉的模型，使其能看图后自然回复；不会再次向群发送图片。非视觉模型仍会收到完整文字。"
-        },
-        "bot_draw_message_template": {
-          "description": "Bot 今日盟友文案模板",
-          "type": "text",
-          "default": "{nickname}今天的盟友是 {name}{flags}，图鉴编号 #{id}{source_text}。\n今日剩余次数：{remaining}",
-          "hint": "支持 {nickname}、{name}、{id}、{source}、{source_text}、{flags}、{remaining}。flags 会显示“重复”“保底”或“已全部解锁”，remaining 为 Bot 当天剩余次数。"
-        },
-        "bot_show_in_leaderboard": {
-          "description": "在群图鉴排行榜显示 Bot",
-          "type": "bool",
-          "default": false
-        },
-        "forward_node_max_chars": {
-          "description": "合并转发单个文字节点最大字符数",
-          "type": "int",
-          "default": 3000,
-          "min": 500,
-          "max": 10000,
-          "hint": "百科使用合并转发时会按段落拆分文字，避免单个节点过大导致 OneBot 协议端上传失败。建议保持默认值；数值过小会制造过多节点。"
-        },
-        "forward_max_nodes_per_message": {
-          "description": "每条合并转发最多节点数",
-          "type": "int",
-          "default": 20,
-          "min": 2,
-          "max": 30,
-          "hint": "超过后会自动拆成多条合并转发并保留全文。OneBot 协议端在节点过多时可能无法取得 resId，建议保持默认值。"
-        },
-        "forward_max_images_per_message": {
-          "description": "每条合并转发最多图片数",
-          "type": "int",
-          "default": 2,
-          "min": 1,
-          "max": 10,
-          "hint": "超长百科会把文字和卡片图片分开发送，图片按此数量分批。OneBot 协议端出现 UploadForwardMsgV2 或 resId 错误时建议保持 1 至 2。"
-        },
-        "forward_direct_send_enabled": {
-          "description": "由插件直接发送 OneBot 合并转发",
-          "type": "bool",
-          "default": true,
-          "hint": "仅对 aiocqhttp（NapCat / LLBot / SnowLuma 等 OneBot 协议端）生效。开启后插件能捕获发送异常、缩小失败批次并回退普通消息；关闭后交给 AstrBot 响应阶段发送，插件无法处理延迟出现的发送错误。"
-        },
-        "forward_retry_count": {
-          "description": "单节点合并转发失败重试次数",
-          "type": "int",
-          "default": 1,
-          "min": 0,
-          "max": 3,
-          "hint": "多节点失败会优先自动二分为更小批次；只有已经无法继续拆分的单节点才按此次数原样重试。"
-        },
-        "forward_retry_delay_seconds": {
-          "description": "单节点合并转发重试间隔（秒）",
-          "type": "float",
-          "default": 0.5,
-          "min": 0,
-          "max": 10
-        },
-        "forward_batch_delay_seconds": {
-          "description": "多条合并转发发送间隔（秒）",
-          "type": "float",
-          "default": 0.2,
-          "min": 0,
-          "max": 10,
-          "hint": "适当间隔可降低连续上传触发 OneBot 协议端或 QQ 风控的概率；设为 0 最快，但超长页面连续发送时可能不够稳定。"
-        },
-        "draw_cooldown_seconds": {
+      "daily_ally_group_whitelist": {
+        "description": "今日盟友群白名单",
+        "type": "list",
+        "default": [],
+        "hint": "留空对所有群开放。填写后，只有名单内的群响应今日盟友及其别名、Bot今日盟友和 Bot 抽取工具，名单外不抽取、不扣次数；私聊也不抽取。OneBot 填 QQ 群号，官方 Bot 填群 OpenID，已关联旧群时也可填旧群号。只限制抽卡，资料查询与图鉴不受影响。"
+      },
+      "daily_draw_limit": {
+        "description": "每个身份每日抽取次数",
+        "type": "int",
+        "default": 3,
+        "min": 1,
+        "max": 100,
+        "hint": "普通群友和 Bot 按各自独立身份计数，默认均为每天 3 次。"
+      },
+      "allow_duplicate_draw": {
+        "description": "允许抽到重复盟友",
+        "type": "bool",
+        "default": true,
+        "hint": "开启时保持现有机制：可能抽到已解锁的盟友，连续 2 次未出新后保底出新。关闭后只要还有未解锁的盟友就必定抽到新盟友，全部解锁后才会重复，此时文案显示“（已全部解锁）”。"
+      },
+      "ally_draw_output_mode": {
+        "description": "今日盟友输出方式",
+        "type": "string",
+        "options": [
+          "文字＋素材",
+          "精美卡片",
+          "卡片＋文字"
+        ],
+        "default": "文字＋素材",
+        "hint": "同时作用于今日盟友、Bot今日盟友及 Bot 抽取工具。精美卡片配文显示昵称、中文名称（无中文时用英文）、NEW／重复、剩余次数／当日额度及进度；引用素材、简介和百科的说明合并为一行。Bot 直接以“我今天的盟友是”开头。卡片＋文字保留主体自定义文案。生成失败会使用原文字与素材，不会重新抽取或重复扣次数。"
+      },
+      "ally_draw_card_theme": {
+        "description": "今日盟友卡片主题",
+        "type": "string",
+        "options": [
+          "卡比卡面随机",
+          "游戏王卡面随机",
+          "星愿收藏",
+          "银河档案",
+          "梦泉琉璃",
+          "毛线物语",
+          "波普漫画",
+          "星海航记"
+        ],
+        "default": "卡比卡面随机",
+        "hint": "两套随机模式分别选择：卡比卡面随机从原有六款中选择；游戏王卡面随机从模板的五种卡纸中选择，星级独立在 1–12 星间等概率随机。也可固定原有卡比主题。随机仅影响外观，不额外抽角色或扣次数。旧“随机主题（自动）”配置继续兼容为卡比随机。游戏王固定 1080×1680，简介最多十行节选，使用随包字体；卡比卡面按内容加长，需系统中文字体。"
+      },
+      "ally_draw_card_random_themes": {
+        "description": "卡比卡面随机池（可多选）",
+        "type": "list",
+        "render_type": "checkbox",
+        "options": [
+          "星愿收藏",
+          "银河档案",
+          "梦泉琉璃",
+          "毛线物语",
+          "波普漫画",
+          "星海航记"
+        ],
+        "default": [
+          "星愿收藏",
+          "银河档案",
+          "梦泉琉璃",
+          "毛线物语",
+          "波普漫画",
+          "星海航记"
+        ],
+        "hint": "仅在“卡比卡面随机”时生效，不参与游戏王卡面的选择。默认六款全部参加；只选一款时固定使用，留空或全部无效时使用全部六款。每次独立选择，可能连续相同；重复配置项不增加权重。"
+      },
+      "draw_cooldown_seconds": {
         "description": "连续抽取冷却时间（秒）",
         "type": "float",
         "default": 3,
@@ -245,11 +92,477 @@
         "default": 10,
         "min": 4,
         "max": 12
+      },
+      "card_details": {
+        "description": "抽卡卡面细节",
+        "type": "object",
+        "collapsed": true,
+        "items": {
+          "ally_draw_card_description_enabled": {
+            "description": "今日盟友卡片显示简介",
+            "type": "bool",
+            "default": true,
+            "hint": "卡面优先读取管理员人工简介，其次读取插件内置资料；独立于文字消息的简介开关，关闭文字简介仍会显示卡面简介。关闭此项或没有资料时隐藏简介区域。适用于普通用户和 Bot 的两种卡片模式。"
+          },
+          "ally_draw_card_description_max_chars": {
+            "description": "今日盟友卡片简介最大字数",
+            "type": "int",
+            "default": 1000,
+            "min": 0,
+            "max": 2000,
+            "hint": "独立于文字简介长度限制，默认最多 1000 字。卡片按内容自动加长，保留段落；0 表示使用卡面的安全上限 2000 字。超出 40 行会标明节选，可引用回复“查看简介”继续阅读。"
+          }
+        }
+      },
+      "ally_messages": {
+        "description": "文案与简介",
+        "type": "object",
+        "collapsed": true,
+        "items": {
+          "draw_message_template": {
+            "description": "今日盟友抽取文案模板",
+            "type": "text",
+            "default": "{nickname}，你今天的盟友是 {name}{flags}，图鉴编号 #{id}{source_text}。\n今日剩余次数：{remaining}",
+            "hint": "支持 {nickname}、{name}、{id}、{source}、{source_text}、{flags}、{remaining}。source_text 会在有出处时自动生成“，首次登场于《作品》”；模板无效时自动使用默认文案。"
+          },
+          "random_message_template": {
+            "description": "随机盟友基础文案模板",
+            "type": "text",
+            "default": "随机查看的盟友是 {name}，图鉴编号 #{id}{source_text}。",
+            "hint": "支持 {name}、{id}、{source}、{source_text}。简介、百科提示和图片会在此基础上继续编排。"
+          },
+          "lookup_message_template": {
+            "description": "精准查盟友基础文案模板",
+            "type": "text",
+            "default": "查询到的盟友是 {name}，图鉴编号 #{id}{source_text}。",
+            "hint": "用于“查盟友 <名称或编号>”。支持 {name}、{id}、{source}、{source_text}；该查询不会抽取、解锁或消耗次数。"
+          },
+          "query_message_template": {
+            "description": "查盟友基础文案模板",
+            "type": "text",
+            "default": "{nickname} 今天的盟友是 {name}，图鉴编号 #{id}{source_text}{unlock_text}。",
+            "hint": "支持 {nickname}、{name}、{id}、{source}、{source_text}、{unlock_date}、{unlock_text}。"
+          },
+          "ally_detail_template": {
+            "description": "盟友详情内容编排模板",
+            "type": "text",
+            "default": "{base}{description_block}{wiki_hint_block}",
+            "hint": "支持 {base}、{description}、{description_block}、{wiki_hint}、{wiki_hint_block}。带 block 的变量会自动包含换行和“简介：”标题；素材图片始终放在文字之后。"
+          },
+          "ally_description_enabled": {
+            "description": "今日盟友、随机盟友和查盟友文字消息显示简介",
+            "type": "bool",
+            "default": true,
+            "hint": "仅控制消息文字中的简介。今日盟友卡面的简介由独立开关控制；引用消息回复“查看简介”始终可读取已有资料。"
+          },
+          "ally_description_max_chars": {
+            "description": "盟友简介最大字数",
+            "type": "int",
+            "default": 600,
+            "min": 0,
+            "max": 10000,
+            "hint": "今日盟友、随机盟友、查盟友和查看简介共用此限制。超过后以“... ...”结尾；设为 0 时不截断。"
+          },
+          "ally_description_view_mode": {
+            "description": "查看简介的回复形式",
+            "type": "string",
+            "options": [
+              "普通消息",
+              "合并转发",
+              "简介卡片"
+            ],
+            "default": "普通消息",
+            "hint": "仅影响查看简介指令。合并转发和单张简介卡片可减少长简介刷屏；卡片渲染失败时自动回退为普通消息。QQ 官方 Bot 开启增强输出时使用原生 Markdown 分段阅读，关闭增强后遵循此配置。"
+          },
+          "ally_description_card_template": {
+            "description": "查看简介卡片模板",
+            "type": "string",
+            "options": [
+              "梦之泉",
+              "卡比粉彩",
+              "瓦豆鲁迪",
+              "星际档案"
+            ],
+            "default": "卡比粉彩",
+            "hint": "选择“简介卡片”回复形式时使用的高分辨率 HTML 视觉模板。"
+          },
+          "ally_wiki_hint_enabled": {
+            "description": "盟友消息显示引用查询百科的提示",
+            "type": "bool",
+            "default": true,
+            "hint": "卡牌模式中控制合并提示是否包含“卡比百科”；素材与查看简介的提示仍显示。其他消息继续使用自定义百科提示文案。"
+          },
+          "ally_wiki_hint_text": {
+            "description": "引用查询百科的提示文案",
+            "type": "text",
+            "default": "详细信息引用本条消息并回复卡比百科即可查看（查百科会比较慢）",
+            "hint": "用于原文字消息。两种今日盟友卡牌模式统一使用单行引用命令列表，避免重复提示。"
+          }
+        }
+      },
+      "bot_identity": {
+        "description": "Bot 独立抽取",
+        "type": "object",
+        "collapsed": true,
+        "items": {
+          "bot_draw_enabled": {
+            "description": "允许 Bot 使用独立身份抽取盟友",
+            "type": "bool",
+            "default": true,
+            "hint": "启用 Bot今日盟友 命令和 kirby_catalog_draw_bot_ally LLM 工具。Bot 数据按群独立保存，不占用群友次数；每日可抽次数与“每人每日抽取次数”共用，默认均为 3 次。LLM 工具调用后会按今日盟友输出设置在当前群发送结果。"
+          },
+          "bot_draw_nickname": {
+            "description": "Bot 抽取身份显示名称",
+            "type": "string",
+            "default": "星之卡比图鉴"
+          },
+          "bot_draw_identity": {
+            "description": "Bot 抽取稳定身份 ID（可选）",
+            "type": "string",
+            "default": "",
+            "hint": "默认会从当前 QQ/OneBot 协议端（NapCat / LLBot / SnowLuma 等）连接自动识别 Bot QQ 号，手动命令与未来任务共用同一身份和每日次数。仅在多账号或特殊连接方式下无法自动识别时填写 Bot QQ 号；不要填写 bot_ 前缀。"
+          },
+          "bot_draw_llm_vision_enabled": {
+            "description": "让 LLM 查看 Bot 的素材图和盟友图鉴",
+            "type": "bool",
+            "default": true,
+            "hint": "启用后，Bot 抽取和查看 Bot 图鉴的 LLM 工具会先在群内发送结果，再把同一份素材或图鉴页的轻量化副本和完整文字作为工具结果提供给支持视觉的模型，使其能看图后自然回复；不会再次向群发送图片。非视觉模型仍会收到完整文字。"
+          },
+          "bot_draw_message_template": {
+            "description": "Bot 今日盟友文案模板",
+            "type": "text",
+            "default": "{nickname}今天的盟友是 {name}{flags}，图鉴编号 #{id}{source_text}。\n今日剩余次数：{remaining}",
+            "hint": "支持 {nickname}、{name}、{id}、{source}、{source_text}、{flags}、{remaining}。flags 会显示“重复”“保底”或“已全部解锁”，remaining 为 Bot 当天剩余次数。"
+          },
+          "bot_show_in_leaderboard": {
+            "description": "在群图鉴排行榜显示 Bot",
+            "type": "bool",
+            "default": false
+          }
+        }
+      },
+      "draw_message_template": {
+        "type": "text",
+        "default": "{nickname}，你今天的盟友是 {name}{flags}，图鉴编号 #{id}{source_text}。\n今日剩余次数：{remaining}",
+        "invisible": true
+      },
+      "ally_draw_card_description_enabled": {
+        "type": "bool",
+        "default": true,
+        "invisible": true
+      },
+      "ally_draw_card_description_max_chars": {
+        "type": "int",
+        "default": 1000,
+        "invisible": true
+      },
+      "random_message_template": {
+        "type": "text",
+        "default": "随机查看的盟友是 {name}，图鉴编号 #{id}{source_text}。",
+        "invisible": true
+      },
+      "lookup_message_template": {
+        "type": "text",
+        "default": "查询到的盟友是 {name}，图鉴编号 #{id}{source_text}。",
+        "invisible": true
+      },
+      "query_message_template": {
+        "type": "text",
+        "default": "{nickname} 今天的盟友是 {name}，图鉴编号 #{id}{source_text}{unlock_text}。",
+        "invisible": true
+      },
+      "ally_description_enabled": {
+        "type": "bool",
+        "default": true,
+        "invisible": true
+      },
+      "ally_description_max_chars": {
+        "type": "int",
+        "default": 600,
+        "invisible": true
+      },
+      "ally_description_view_mode": {
+        "type": "string",
+        "default": "普通消息",
+        "invisible": true
+      },
+      "ally_description_card_template": {
+        "type": "string",
+        "default": "卡比粉彩",
+        "invisible": true
+      },
+      "ally_wiki_hint_enabled": {
+        "type": "bool",
+        "default": true,
+        "invisible": true
+      },
+      "ally_wiki_hint_text": {
+        "type": "text",
+        "default": "详细信息引用本条消息并回复卡比百科即可查看（查百科会比较慢）",
+        "invisible": true
+      },
+      "ally_detail_template": {
+        "type": "text",
+        "default": "{base}{description_block}{wiki_hint_block}",
+        "invisible": true
+      },
+      "bot_draw_enabled": {
+        "type": "bool",
+        "default": true,
+        "invisible": true
+      },
+      "bot_draw_nickname": {
+        "type": "string",
+        "default": "星之卡比图鉴",
+        "invisible": true
+      },
+      "bot_draw_identity": {
+        "type": "string",
+        "default": "",
+        "invisible": true
+      },
+      "bot_draw_llm_vision_enabled": {
+        "type": "bool",
+        "default": true,
+        "invisible": true
+      },
+      "bot_draw_message_template": {
+        "type": "text",
+        "default": "{nickname}今天的盟友是 {name}{flags}，图鉴编号 #{id}{source_text}。\n今日剩余次数：{remaining}",
+        "invisible": true
+      },
+      "bot_show_in_leaderboard": {
+        "type": "bool",
+        "default": false,
+        "invisible": true
+      },
+      "forward_node_max_chars": {
+        "type": "int",
+        "default": 3000,
+        "invisible": true
+      },
+      "forward_max_nodes_per_message": {
+        "type": "int",
+        "default": 20,
+        "invisible": true
+      },
+      "forward_max_images_per_message": {
+        "type": "int",
+        "default": 2,
+        "invisible": true
+      },
+      "forward_direct_send_enabled": {
+        "type": "bool",
+        "default": true,
+        "invisible": true
+      },
+      "forward_retry_count": {
+        "type": "int",
+        "default": 1,
+        "invisible": true
+      },
+      "forward_retry_delay_seconds": {
+        "type": "float",
+        "default": 0.5,
+        "invisible": true
+      },
+      "forward_batch_delay_seconds": {
+        "type": "float",
+        "default": 0.2,
+        "invisible": true
       }
-    }
+    },
+    "collapsed": false
+  },
+  "daily_intro_settings": {
+    "description": "每日盟友定时介绍",
+    "type": "object",
+    "items": {
+      "daily_ally_intro_enabled": {
+        "description": "启用每日盟友介绍",
+        "type": "bool",
+        "default": false,
+        "hint": "使用 AstrBot 定时唤醒与当前会话配置的人格：先发角色卡，再依据真实资料介绍角色并表达感想。不扣抽取次数，不写任何收藏；启用后替换同目标群的旧 Bot 定时抽卡。"
+      },
+      "daily_ally_intro_group_whitelist": {
+        "description": "每日盟友介绍的群会话白名单",
+        "type": "list",
+        "default": [],
+        "hint": "独立于今日盟友群白名单。填完整群 UMO，例如 default:GroupMessage:932436510；官方平台填写对应平台 ID 和群 OpenID。空名单不发送介绍。仅白名单群会创建定时任务。"
+      },
+      "daily_ally_intro_times": {
+        "description": "每日盟友介绍时间",
+        "type": "list",
+        "default": [
+          "12:20",
+          "21:05"
+        ],
+        "hint": "24 小时制 HH:MM，可填多个时间。每群每时段每天只介绍一次，当天优先选择不同角色；保存配置重载后更新 AstrBot 定时任务。"
+      },
+      "daily_ally_intro_timezone": {
+        "description": "每日盟友介绍时区",
+        "type": "string",
+        "default": "Asia/Shanghai"
+      }
+    },
+    "collapsed": true
+  },
+  "qq_official_settings": {
+    "description": "QQ 官方 Bot 富文本与按钮",
+    "type": "object",
+    "items": {
+      "qq_official_enabled": {
+        "description": "启用 QQ 官方 Bot 增强输出",
+        "type": "bool",
+        "default": true,
+        "hint": "适用于 qq_official / qq_official_webhook。群聊、单聊原生 Markdown 已开放；频道需相应权限。明确被平台拒绝时自动回退，不影响已保存的抽取结果。"
+      },
+      "qq_official_image_delivery": {
+        "description": "图文发送方式",
+        "type": "string",
+        "default": "QQ 官方图片存储",
+        "options": [
+          "QQ 官方图片存储",
+          "自建图床外链"
+        ],
+        "hint": "仅用于 QQ 官方 Bot 增强输出。自建图床外链需在同一 AstrBot 启用图床摆渡 v1.1.0 或更新版本，将 astrbot_plugin_kirby_catalog 加入其跨插件来源白名单，并确保图床返回公网 HTTPS 图片直链。外链不可用时，优先用官方素材恢复原图文；仍无法内嵌时保留 Markdown 和可用按钮，并尝试单独发图。"
+      },
+      "qq_official_draw_card": {
+        "description": "QQ 官方 Bot 抽取默认使用卡牌",
+        "type": "bool",
+        "default": true,
+        "hint": "开启后，QQ 官方 Bot 的文字＋素材模式会升级为精美卡牌，并沿用原有卡面主题与两套随机池。卡片＋文字仍保留自定义完整文案；关闭后遵循原输出方式。"
+      },
+      "qq_official_buttons_enabled": {
+        "description": "附加操作按钮",
+        "type": "bool",
+        "default": true,
+        "hint": "抽卡提供再抽一次、我的图鉴、素材、简介和百科；猜盟友提供开始猜，点击后预填指令，补名字再发送；长内容提供翻页。自定义按钮权限与 Markdown 权限独立，未开通会自动回退为可手动发送的简短指令。"
+      },
+      "image_display": {
+        "description": "图片显示尺寸",
+        "type": "object",
+        "collapsed": true,
+        "items": {
+          "qq_official_card_display_width": {
+            "description": "卡牌在消息中的最大显示宽度（px）",
+            "type": "int",
+            "default": 240,
+            "min": 120,
+            "max": 480,
+            "hint": "仅调整 QQ 官方 Markdown 中卡牌的展示尺寸，和高度限制一起等比缩放；上传图片保留现有分辨率，点开仍可放大查看。其他图片使用下方独立的图片显示宽高限制。"
+          },
+          "qq_official_card_display_height": {
+            "description": "卡牌在消息中的最大显示高度（px）",
+            "type": "int",
+            "default": 420,
+            "min": 200,
+            "max": 1200,
+            "hint": "限制长卡牌的聊天占用高度，不裁剪、不拉伸。默认卡牌完整显示在 240×420 px 范围内；希望更大时同时提高宽高配置。"
+          },
+          "qq_official_image_display_width": {
+            "description": "其他图片在消息中的最大显示宽度（px）",
+            "type": "int",
+            "default": 480,
+            "min": 120,
+            "max": 960,
+            "hint": "用于猜盟友题目、角色素材、图鉴和百科等非卡牌图片。与高度一起等比缩放，不放大小图，不裁剪；仅调整 Markdown 展示尺寸。"
+          },
+          "qq_official_image_display_height": {
+            "description": "其他图片在消息中的最大显示高度（px）",
+            "type": "int",
+            "default": 420,
+            "min": 200,
+            "max": 1200,
+            "hint": "同时限制竖图和长图的聊天占用高度，默认完整显示在 480×420 px 范围内。上传图片保留现有分辨率，点开可放大查看。卡牌继续使用上方独立的卡牌宽高设置。"
+          }
+        }
+      },
+      "message_templates": {
+        "description": "Markdown 与按钮模板",
+        "type": "object",
+        "collapsed": true,
+        "items": {
+          "qq_official_markdown_mode": {
+            "description": "Markdown 发送方式",
+            "type": "string",
+            "default": "原生 Markdown",
+            "options": [
+              "原生 Markdown",
+              "模板 Markdown"
+            ],
+            "hint": "群聊和单聊推荐原生 Markdown；模板模式需填写已通过审核的模板 ID，并提供可放入完整内容的参数。模板 ID 留空时使用原生 Markdown。"
+          },
+          "qq_official_markdown_template_id": {
+            "description": "Markdown 模板 ID",
+            "type": "string",
+            "default": "",
+            "hint": "仅模板 Markdown 模式使用。模板应以一个参数承载完整内容；无需填写 AppID、AppSecret 或 OpenAPI Key，插件复用 AstrBot 的 QQ 官方平台认证。"
+          },
+          "qq_official_markdown_template_key": {
+            "description": "Markdown 模板内容参数名",
+            "type": "string",
+            "default": "content",
+            "hint": "与模板内 {{.content}} 的参数名一致；自定义参数名时在此填写。"
+          },
+          "qq_official_keyboard_template_id": {
+            "description": "可选按钮模板 ID",
+            "type": "string",
+            "default": "",
+            "hint": "无自定义按钮权限但有已审核按钮模板时可填写。静态模板不能代入角色编号或翻页令牌，插件会同时显示当前角色和翻页指令；留空使用动态指令按钮。"
+          }
+        }
+      },
+      "qq_official_auto_migrate_by_name": {
+        "type": "bool",
+        "default": false,
+        "invisible": true
+      },
+      "qq_official_card_display_width": {
+        "type": "int",
+        "default": 240,
+        "invisible": true
+      },
+      "qq_official_card_display_height": {
+        "type": "int",
+        "default": 420,
+        "invisible": true
+      },
+      "qq_official_image_display_width": {
+        "type": "int",
+        "default": 480,
+        "invisible": true
+      },
+      "qq_official_image_display_height": {
+        "type": "int",
+        "default": 420,
+        "invisible": true
+      },
+      "qq_official_markdown_mode": {
+        "type": "string",
+        "default": "原生 Markdown",
+        "invisible": true
+      },
+      "qq_official_markdown_template_id": {
+        "type": "string",
+        "default": "",
+        "invisible": true
+      },
+      "qq_official_markdown_template_key": {
+        "type": "string",
+        "default": "content",
+        "invisible": true
+      },
+      "qq_official_keyboard_template_id": {
+        "type": "string",
+        "default": "",
+        "invisible": true
+      }
+    },
+    "collapsed": false
   },
   "delivery_settings": {
-    "description": "图片发送与长卡片安全设置",
+    "description": "OneBot 发送与图片处理",
     "type": "object",
     "items": {
       "media_send_mode": {
@@ -263,259 +576,347 @@
         "default": "自动（推荐）",
         "hint": "自动模式会在 aiocqhttp（NapCat / LLBot / SnowLuma 等 OneBot 协议端）上优先发送 file:// 本地文件，失败后重试并回退 AstrBot 标准发送；其他平台始终自动回退。“NapCat本地文件直发”选项名仅为历史保留，对所有 OneBot 协议端同样生效。"
       },
+      "onebot_files": {
+        "description": "OneBot 本地直发与共享目录",
+        "type": "object",
+        "collapsed": true,
+        "items": {
+          "media_shared_directory": {
+            "description": "AstrBot 与 OneBot 协议端共享素材目录",
+            "type": "string",
+            "default": "",
+            "hint": "同机且 OneBot 协议端能直接读取 AstrBot 路径时可留空。容器部署请填写 AstrBot 可写、OneBot 协议端可读的共享挂载目录；插件会在其中建立独立子目录。"
+          },
+          "media_napcat_directory": {
+            "description": "OneBot 协议端侧共享目录路径",
+            "type": "string",
+            "default": "",
+            "hint": "仅当同一共享卷在 OneBot 协议端（NapCat / LLBot / SnowLuma 等）容器内的挂载路径不同于 AstrBot 时填写；相同时留空。"
+          },
+          "media_direct_retry_count": {
+            "description": "本地文件直发失败重试次数",
+            "type": "int",
+            "default": 1,
+            "min": 0,
+            "max": 3
+          },
+          "media_direct_retry_delay_seconds": {
+            "description": "本地文件直发重试间隔（秒）",
+            "type": "float",
+            "default": 0.8,
+            "min": 0,
+            "max": 10
+          },
+          "media_stage_retention_minutes": {
+            "description": "共享暂存图片保留时间（分钟）",
+            "type": "float",
+            "default": 30,
+            "min": 1,
+            "max": 1440
+          }
+        }
+      },
+      "onebot_forward": {
+        "description": "OneBot 合并转发",
+        "type": "object",
+        "collapsed": true,
+        "items": {
+          "forward_direct_send_enabled": {
+            "description": "由插件直接发送 OneBot 合并转发",
+            "type": "bool",
+            "default": true,
+            "hint": "仅对 aiocqhttp（NapCat / LLBot / SnowLuma 等 OneBot 协议端）生效。开启后插件能捕获发送异常、缩小失败批次并回退普通消息；关闭后交给 AstrBot 响应阶段发送，插件无法处理延迟出现的发送错误。"
+          },
+          "forward_node_max_chars": {
+            "description": "合并转发单个文字节点最大字符数",
+            "type": "int",
+            "default": 3000,
+            "min": 500,
+            "max": 10000,
+            "hint": "百科使用合并转发时会按段落拆分文字，避免单个节点过大导致 OneBot 协议端上传失败。建议保持默认值；数值过小会制造过多节点。"
+          },
+          "forward_max_nodes_per_message": {
+            "description": "每条合并转发最多节点数",
+            "type": "int",
+            "default": 20,
+            "min": 2,
+            "max": 30,
+            "hint": "超过后会自动拆成多条合并转发并保留全文。OneBot 协议端在节点过多时可能无法取得 resId，建议保持默认值。"
+          },
+          "forward_max_images_per_message": {
+            "description": "每条合并转发最多图片数",
+            "type": "int",
+            "default": 2,
+            "min": 1,
+            "max": 10,
+            "hint": "超长百科会把文字和卡片图片分开发送，图片按此数量分批。OneBot 协议端出现 UploadForwardMsgV2 或 resId 错误时建议保持 1 至 2。"
+          },
+          "forward_retry_count": {
+            "description": "单节点合并转发失败重试次数",
+            "type": "int",
+            "default": 1,
+            "min": 0,
+            "max": 3,
+            "hint": "多节点失败会优先自动二分为更小批次；只有已经无法继续拆分的单节点才按此次数原样重试。"
+          },
+          "forward_retry_delay_seconds": {
+            "description": "单节点合并转发重试间隔（秒）",
+            "type": "float",
+            "default": 0.5,
+            "min": 0,
+            "max": 10
+          },
+          "forward_batch_delay_seconds": {
+            "description": "多条合并转发发送间隔（秒）",
+            "type": "float",
+            "default": 0.2,
+            "min": 0,
+            "max": 10,
+            "hint": "适当间隔可降低连续上传触发 OneBot 协议端或 QQ 风控的概率；设为 0 最快，但超长页面连续发送时可能不够稳定。"
+          }
+        }
+      },
+      "image_limits": {
+        "description": "盟友图片、图鉴与缓存",
+        "type": "object",
+        "collapsed": true,
+        "items": {
+          "media_normalize_jpeg": {
+            "description": "发送前标准化 JPEG",
+            "type": "bool",
+            "default": true,
+            "hint": "将 JPEG 统一保存为 RGB/JFIF，规避部分非标准 JPEG 被 QQNT 判定为 rich media transfer failed。"
+          },
+          "media_cleanup_interval_minutes": {
+            "description": "发送缓存清理间隔（分钟）",
+            "type": "float",
+            "default": 5,
+            "min": 0,
+            "max": 1440,
+            "hint": "默认最多每 5 分钟扫描一次发送缓存，避免每条今日盟友都遍历缓存目录；设为 0 时每次发送都立即清理。"
+          },
+          "ally_media_max_width_px": {
+            "description": "盟友素材最大宽度（像素）",
+            "type": "int",
+            "default": 2160,
+            "min": 0,
+            "max": 20000
+          },
+          "ally_media_max_height_px": {
+            "description": "盟友素材最大高度（像素）",
+            "type": "int",
+            "default": 8000,
+            "min": 0,
+            "max": 50000
+          },
+          "ally_media_max_megapixels": {
+            "description": "盟友素材最大总像素（百万像素）",
+            "type": "float",
+            "default": 18,
+            "min": 0,
+            "max": 200
+          },
+          "ally_media_max_bytes_mb": {
+            "description": "盟友素材最大文件大小（MiB）",
+            "type": "float",
+            "default": 8,
+            "min": 0,
+            "max": 100,
+            "hint": "仅影响今日盟友、随机盟友、查盟友、猜盟友和图鉴，不影响百科卡片。超过阈值时只生成发送缓存副本，不修改原素材；设为 0 可关闭对应限制。"
+          },
+          "ally_media_jpeg_quality": {
+            "description": "盟友素材 JPEG 质量",
+            "type": "int",
+            "default": 92,
+            "min": 60,
+            "max": 98,
+            "hint": "仅影响盟友素材的标准化和缩放副本；百科卡片使用自己的 JPEG 质量配置。"
+          },
+          "gallery_max_height_px": {
+            "description": "单张图鉴最大高度（像素）",
+            "type": "int",
+            "default": 7600,
+            "min": 0,
+            "max": 30000,
+            "hint": "群总图鉴只有超过此高度才自动分页；设为 0 可关闭图鉴分页。个人图鉴较短时仍只生成一张。"
+          }
+        }
+      },
       "media_shared_directory": {
-        "description": "AstrBot 与 OneBot 协议端共享素材目录",
         "type": "string",
         "default": "",
-        "hint": "同机且 OneBot 协议端能直接读取 AstrBot 路径时可留空。容器部署请填写 AstrBot 可写、OneBot 协议端可读的共享挂载目录；插件会在其中建立独立子目录。"
+        "invisible": true
       },
       "media_napcat_directory": {
-        "description": "OneBot 协议端侧共享目录路径",
         "type": "string",
         "default": "",
-        "hint": "仅当同一共享卷在 OneBot 协议端（NapCat / LLBot / SnowLuma 等）容器内的挂载路径不同于 AstrBot 时填写；相同时留空。"
+        "invisible": true
       },
       "media_direct_retry_count": {
-        "description": "本地文件直发失败重试次数",
         "type": "int",
         "default": 1,
-        "min": 0,
-        "max": 3
+        "invisible": true
       },
       "media_direct_retry_delay_seconds": {
-        "description": "本地文件直发重试间隔（秒）",
         "type": "float",
         "default": 0.8,
-        "min": 0,
-        "max": 10
+        "invisible": true
       },
       "media_stage_retention_minutes": {
-        "description": "共享暂存图片保留时间（分钟）",
         "type": "float",
         "default": 30,
-        "min": 1,
-        "max": 1440
+        "invisible": true
       },
       "media_normalize_jpeg": {
-        "description": "发送前标准化 JPEG",
         "type": "bool",
         "default": true,
-        "hint": "将 JPEG 统一保存为 RGB/JFIF，规避部分非标准 JPEG 被 QQNT 判定为 rich media transfer failed。"
+        "invisible": true
       },
       "media_cleanup_interval_minutes": {
-        "description": "发送缓存清理间隔（分钟）",
         "type": "float",
         "default": 5,
-        "min": 0,
-        "max": 1440,
-        "hint": "默认最多每 5 分钟扫描一次发送缓存，避免每条今日盟友都遍历缓存目录；设为 0 时每次发送都立即清理。"
+        "invisible": true
       },
       "ally_media_max_width_px": {
-        "description": "盟友素材最大宽度（像素）",
         "type": "int",
         "default": 2160,
-        "min": 0,
-        "max": 20000
+        "invisible": true
       },
       "ally_media_max_height_px": {
-        "description": "盟友素材最大高度（像素）",
         "type": "int",
         "default": 8000,
-        "min": 0,
-        "max": 50000
+        "invisible": true
       },
       "ally_media_max_megapixels": {
-        "description": "盟友素材最大总像素（百万像素）",
         "type": "float",
         "default": 18,
-        "min": 0,
-        "max": 200
+        "invisible": true
       },
       "ally_media_max_bytes_mb": {
-        "description": "盟友素材最大文件大小（MiB）",
         "type": "float",
         "default": 8,
-        "min": 0,
-        "max": 100,
-        "hint": "仅影响今日盟友、随机盟友、查盟友、猜盟友和图鉴，不影响百科卡片。超过阈值时只生成发送缓存副本，不修改原素材；设为 0 可关闭对应限制。"
+        "invisible": true
       },
       "ally_media_jpeg_quality": {
-        "description": "盟友素材 JPEG 质量",
         "type": "int",
         "default": 92,
-        "min": 60,
-        "max": 98,
-        "hint": "仅影响盟友素材的标准化和缩放副本；百科卡片使用自己的 JPEG 质量配置。"
+        "invisible": true
       },
       "gallery_max_height_px": {
-        "description": "单张图鉴最大高度（像素）",
         "type": "int",
         "default": 7600,
-        "min": 0,
-        "max": 30000,
-        "hint": "群总图鉴只有超过此高度才自动分页；设为 0 可关闭图鉴分页。个人图鉴较短时仍只生成一张。"
+        "invisible": true
       },
       "wiki_text_command_use_forward": {
-        "description": "百科文本指令使用合并转发",
         "type": "bool",
         "default": true,
-        "hint": "开启后，卡比百科文本、卡比F文本和卡比真格文本会把完整文字按栏目拆成合并转发；关闭后发送普通文字消息。只影响显式“文本”指令，不改变三套百科各自的默认回复形式。"
+        "invisible": true
       },
       "wiki_llm_vision_enabled": {
-        "description": "百科查询工具向模型附带页面原图",
         "type": "bool",
         "default": true,
-        "hint": "开启后，大模型调用卡比百科 / 卡比F / 卡比真格查询工具时，除了正文还会把页面首图和表格里的实机截图作为视觉输入一起交给模型，模型才能读出「記録集」这类把成绩直接写在图里的页面；关闭后模型只能看到纯文本，正文里仍会附上图片直链。"
+        "invisible": true
       },
       "wiki_llm_vision_max_images": {
-        "description": "百科查询工具附带图片上限（张）",
         "type": "int",
         "default": 4,
-        "min": 0,
-        "max": 8,
-        "hint": "按「页面首图 → 表格截图」顺序取前 N 张，图片会先压缩再交给模型。张数越多消耗的视觉 token 越多；设为 0 等同于关闭上一项。"
+        "invisible": true
       },
       "wiki_document_translate_enabled": {
-        "description": "百科文档自动翻译为简体中文",
         "type": "bool",
         "default": true,
-        "hint": "开启后，文档指令会使用对应百科设置中的 AstrBot 翻译模型；关闭后文档保留原文。文档模式会读取完整可解析栏目，不受“显示详细资料”开关影响。"
+        "invisible": true
       },
       "wiki_document_require_complete_translation": {
-        "description": "百科文档必须通过完整翻译校验",
         "type": "bool",
         "default": true,
-        "hint": "开启后，正文逐段校验并保留成功译文，只重试失败段落；段落顺序和空白由插件重建，术语与数字在翻译前锁定，标题、URL、强调和日文残留逐段检查。表格仍按完整行或项目纠错、拆分。最终仍有失败内容则拒绝生成半翻译文档，失败译文不会缓存。"
+        "invisible": true
       },
       "wiki_document_include_image": {
-        "description": "百科文档嵌入页面首图",
         "type": "bool",
         "default": true,
-        "hint": "图片会以 data URI 写入单个 HTML 文件，接收者离线打开时仍能看到；真格攻略表格中的原始图标也会尽量内嵌。"
+        "invisible": true
       },
       "wiki_document_retention_minutes": {
-        "description": "已生成百科文档保留时间（分钟）",
         "type": "float",
         "default": 1440,
-        "min": 0,
-        "max": 10080,
-        "hint": "插件会在下次生成文档时清理超过期限的 HTML 文件。设为 0 时不自动清理。"
+        "invisible": true
       },
       "wiki_translation_chunk_chars": {
-        "description": "百科翻译单次分块字符数",
         "type": "int",
         "default": 6000,
-        "min": 1000,
-        "max": 20000,
-        "hint": "普通翻译和结构化表格按此大小分批。严格文档正文逐段翻译，每批保护后的文本最多 1800 字符；成功段落保留，只重试失败段落。"
+        "invisible": true
       },
       "wiki_translation_retry_depth": {
-        "description": "百科翻译失败自动拆分重试层数",
         "type": "int",
         "default": 2,
-        "min": 0,
-        "max": 4,
-        "hint": "严格文档正文最多重试此次数，每次仅处理未通过的段落并缩小批次；0 表示不重试。结构化表格仍按完整行或项目纠错、拆分。数值越大，模型调用次数和耗时也会增加。"
+        "invisible": true
       },
       "wiki_translation_timeout_seconds": {
-        "description": "百科翻译单次模型调用超时（秒）",
         "type": "int",
         "default": 120,
-        "min": 10,
-        "max": 600,
-        "hint": "到时停止本次模型调用，按已有重试规则处理失败内容。模型供应商自己的超时若更短，会优先生效。"
+        "invisible": true
       },
       "wiki_translation_concurrency": {
-        "description": "百科翻译同时调用模型的上限",
         "type": "int",
         "default": 2,
-        "min": 1,
-        "max": 4,
-        "hint": "严格正文的独立批次可同时翻译；插件的正文和表格翻译共用此上限。限流较严的供应商建议设为 1。"
+        "invisible": true
       },
       "wiki_translation_min_chunk_chars": {
-        "description": "百科翻译自动重译最小分块字符数",
         "type": "int",
         "default": 800,
-        "min": 300,
-        "max": 5000,
-        "hint": "普通正文失败后递归拆小时的目标下限。即使当前块略小于此值，仍可根据日文残留样本进行一次定点纠错；结构化表格按完整行或项目拆分，不会切开单行。建议保持 600 至 1000。"
+        "invisible": true
       },
       "wiki_card_auto_paginate": {
-        "description": "超长百科卡片自动分页",
         "type": "bool",
         "default": true,
-        "hint": "普通页面保持单张；只有预计或实测超过安全阈值时，才按简介、栏目、语录和招式行分页，内容不会截断。"
+        "invisible": true
       },
       "wiki_card_page_line_budget": {
-        "description": "百科卡片分页行预算",
         "type": "int",
-          "default": 110,
-          "min": 60,
-          "max": 3000,
-          "hint": "数值越大，每页内容越多、图片越长。复杂页面可从 500 或 600 开始测试；若渲染结果超过百科卡片的高度、像素或文件大小安全阈值，插件仍会自动降低预算并重新分页。"
-        },
+        "default": 110,
+        "invisible": true
+      },
       "wiki_card_max_width_px": {
-        "description": "百科卡片安全宽度（像素）",
         "type": "int",
         "default": 2160,
-        "min": 0,
-        "max": 20000
+        "invisible": true
       },
       "wiki_card_max_height_px": {
-        "description": "百科卡片安全高度（像素）",
         "type": "int",
         "default": 8000,
-        "min": 0,
-        "max": 50000
+        "invisible": true
       },
       "wiki_card_max_megapixels": {
-        "description": "百科卡片安全总像素（百万像素）",
         "type": "float",
         "default": 18,
-        "min": 0,
-        "max": 200
+        "invisible": true
       },
       "wiki_card_max_bytes_mb": {
-        "description": "百科卡片安全文件大小（MiB）",
         "type": "float",
         "default": 8,
-        "min": 0,
-        "max": 100,
-        "hint": "这些阈值是针对 OneBot 协议端/QQNT 的保守兜底，不是 QQ 官方公布的硬限制；设为 0 可关闭对应检查。"
+        "invisible": true
       },
       "wiki_card_resolution": {
-        "description": "百科卡片渲染清晰度",
         "type": "string",
-        "options": [
-          "标准",
-          "高清（推荐）",
-          "超清"
-        ],
         "default": "高清（推荐）",
-        "hint": "高清通常可在文字清晰度和 QQ 上传稳定性之间取得平衡；超清会显著增加像素和文件大小。渲染宽度超过 wiki_card_max_width_px 时会自动降低一级清晰度后重试。"
+        "invisible": true
       },
       "wiki_card_image_format": {
-        "description": "百科卡片图片格式",
         "type": "string",
-        "options": [
-          "JPEG",
-          "PNG"
-        ],
         "default": "JPEG",
-        "hint": "JPEG 体积更小、发送更稳；PNG 更适合需要无损文字边缘的环境。"
+        "invisible": true
       },
       "wiki_card_jpeg_quality": {
-        "description": "百科卡片 JPEG 质量",
         "type": "int",
         "default": 92,
-        "min": 60,
-        "max": 98
+        "invisible": true
       }
-    }
+    },
+    "collapsed": true
   },
   "wikirby_settings": {
-    "description": "WiKirby 查询设置",
+    "description": "卡比百科 WiKirby",
     "type": "object",
     "items": {
       "wikirby_enabled": {
@@ -573,41 +974,74 @@
         "default": "",
         "hint": "留空时使用当前聊天会话的 AstrBot 文本模型。"
       },
+      "connection": {
+        "description": "站点连接、缓存与中转",
+        "type": "object",
+        "collapsed": true,
+        "items": {
+          "wikirby_api_url": {
+            "description": "WiKirby API 地址",
+            "type": "string",
+            "default": "https://wikirby.com/w/api.php"
+          },
+          "wikirby_timeout_seconds": {
+            "description": "WiKirby 请求超时时间（秒）",
+            "type": "float",
+            "default": 12,
+            "min": 2,
+            "max": 60
+          },
+          "wikirby_cache_ttl_seconds": {
+            "description": "WiKirby 查询缓存时间（秒）",
+            "type": "int",
+            "default": 3600,
+            "min": 0,
+            "max": 604800
+          },
+          "wikirby_proxy_url": {
+            "description": "可选 Cloudflare Worker 中转地址",
+            "type": "string",
+            "default": "",
+            "hint": "填写 Worker URL，例如 https://kirby-wikirby-proxy.example.workers.dev；留空则直连。不要填写 /w/api.php。"
+          },
+          "wikirby_proxy_token": {
+            "description": "Cloudflare Worker 中转密钥",
+            "type": "string",
+            "default": "",
+            "hint": "对应 Worker 的 WIKIRBY_PROXY_TOKEN，只保存在本机配置中，不要提交到公开仓库。"
+          }
+        }
+      },
       "wikirby_api_url": {
-        "description": "WiKirby API 地址",
         "type": "string",
-        "default": "https://wikirby.com/w/api.php"
+        "default": "https://wikirby.com/w/api.php",
+        "invisible": true
       },
       "wikirby_timeout_seconds": {
-        "description": "WiKirby 请求超时时间（秒）",
         "type": "float",
         "default": 12,
-        "min": 2,
-        "max": 60
+        "invisible": true
       },
       "wikirby_cache_ttl_seconds": {
-        "description": "WiKirby 查询缓存时间（秒）",
         "type": "int",
         "default": 3600,
-        "min": 0,
-        "max": 604800
+        "invisible": true
       },
       "wikirby_proxy_url": {
-        "description": "可选 Cloudflare Worker 中转地址",
         "type": "string",
         "default": "",
-        "hint": "填写 Worker URL，例如 https://kirby-wikirby-proxy.example.workers.dev；留空则直连。不要填写 /w/api.php。"
+        "invisible": true
       },
       "wikirby_proxy_token": {
-        "description": "Cloudflare Worker 中转密钥",
         "type": "string",
         "default": "",
-        "hint": "对应 Worker 的 WIKIRBY_PROXY_TOKEN，只保存在本机配置中，不要提交到公开仓库。"
+        "invisible": true
       }
-    }
+    },
+    "collapsed": true
   },
   "fandom_settings": {
-    "description": "Kirby Fandom 查询设置",
+    "description": "卡比百科 Kirby Fandom",
     "type": "object",
     "items": {
       "fandom_enabled": {
@@ -664,41 +1098,74 @@
         "default": "",
         "hint": "留空时使用当前聊天会话的 AstrBot 文本模型。"
       },
+      "connection": {
+        "description": "站点连接、缓存与中转",
+        "type": "object",
+        "collapsed": true,
+        "items": {
+          "fandom_api_url": {
+            "description": "Kirby Fandom API 地址",
+            "type": "string",
+            "default": "https://kirby.fandom.com/api.php"
+          },
+          "fandom_timeout_seconds": {
+            "description": "Kirby Fandom 请求超时时间（秒）",
+            "type": "float",
+            "default": 15,
+            "min": 2,
+            "max": 60
+          },
+          "fandom_cache_ttl_seconds": {
+            "description": "Kirby Fandom 查询缓存时间（秒）",
+            "type": "int",
+            "default": 3600,
+            "min": 0,
+            "max": 604800
+          },
+          "fandom_proxy_url": {
+            "description": "可选 Fandom Cloudflare Worker 中转地址",
+            "type": "string",
+            "default": "",
+            "hint": "填写升级后的 Worker 根地址，例如 https://kirby-wiki-proxy.example.workers.dev；留空时自动复用 WiKirby Worker 地址。Fandom 先直连，遇到 403、429、服务器错误或网络失败才中转。不要填写 /api.php。"
+          },
+          "fandom_proxy_token": {
+            "description": "Fandom Cloudflare Worker 中转密钥",
+            "type": "string",
+            "default": "",
+            "hint": "对应 Worker 的 WIKIRBY_PROXY_TOKEN。留空时自动复用 WiKirby 中转密钥；只保存在本机配置中，不要提交到公开仓库。"
+          }
+        }
+      },
       "fandom_api_url": {
-        "description": "Kirby Fandom API 地址",
         "type": "string",
-        "default": "https://kirby.fandom.com/api.php"
+        "default": "https://kirby.fandom.com/api.php",
+        "invisible": true
       },
       "fandom_timeout_seconds": {
-        "description": "Kirby Fandom 请求超时时间（秒）",
         "type": "float",
         "default": 15,
-        "min": 2,
-        "max": 60
+        "invisible": true
       },
       "fandom_cache_ttl_seconds": {
-        "description": "Kirby Fandom 查询缓存时间（秒）",
         "type": "int",
         "default": 3600,
-        "min": 0,
-        "max": 604800
+        "invisible": true
       },
       "fandom_proxy_url": {
-        "description": "可选 Fandom Cloudflare Worker 中转地址",
         "type": "string",
         "default": "",
-        "hint": "填写升级后的 Worker 根地址，例如 https://kirby-wiki-proxy.example.workers.dev；留空时自动复用 WiKirby Worker 地址。Fandom 先直连，遇到 403、429、服务器错误或网络失败才中转。不要填写 /api.php。"
+        "invisible": true
       },
       "fandom_proxy_token": {
-        "description": "Fandom Cloudflare Worker 中转密钥",
         "type": "string",
         "default": "",
-        "hint": "对应 Worker 的 WIKIRBY_PROXY_TOKEN。留空时自动复用 WiKirby 中转密钥；只保存在本机配置中，不要提交到公开仓库。"
+        "invisible": true
       }
-    }
+    },
+    "collapsed": true
   },
   "shinkaku_settings": {
-    "description": "卡比真格攻略 Wiki 查询设置",
+    "description": "卡比真格攻略 Wiki",
     "type": "object",
     "items": {
       "shinkaku_enabled": {
@@ -767,79 +1234,329 @@
         "default": "",
         "hint": "留空时使用当前聊天会话的 AstrBot 文本模型。"
       },
+      "connection": {
+        "description": "站点连接、缓存与中转",
+        "type": "object",
+        "collapsed": true,
+        "items": {
+          "shinkaku_site_url": {
+            "description": "真格攻略 Wiki 站点地址",
+            "type": "string",
+            "default": "https://seesaawiki.jp/kirby_shinkaku",
+            "hint": "通常无需修改。请填写站点根地址，不要填写 /d/页面名 或 /search。"
+          },
+          "shinkaku_timeout_seconds": {
+            "description": "真格攻略请求超时时间（秒）",
+            "type": "float",
+            "default": 15,
+            "min": 2,
+            "max": 60
+          },
+          "shinkaku_cache_ttl_seconds": {
+            "description": "真格攻略查询缓存时间（秒）",
+            "type": "int",
+            "default": 3600,
+            "min": 0,
+            "max": 604800,
+            "hint": "包括攻略页面、站内搜索结果和日英用语对照表。设为 0 可关闭插件进程内缓存。"
+          },
+          "shinkaku_proxy_url": {
+            "description": "可选真格攻略 Cloudflare Worker 中转地址",
+            "type": "string",
+            "default": "",
+            "hint": "留空时自动复用 WiKirby Worker 地址。真格攻略先直连，遇到 403、429、超时、网络错误或可重试服务器错误才改走中转。填写 Worker 根地址，不要添加页面路径。"
+          },
+          "shinkaku_proxy_token": {
+            "description": "真格攻略 Cloudflare Worker 中转密钥",
+            "type": "string",
+            "default": "",
+            "hint": "对应 Worker 的 WIKIRBY_PROXY_TOKEN。留空时自动复用 WiKirby 中转密钥；只保存在本机配置中，不要提交到公开仓库。"
+          }
+        }
+      },
+      "reference": {
+        "description": "名称速查图",
+        "type": "object",
+        "collapsed": true,
+        "items": {
+          "shinkaku_reference_single_image": {
+            "description": "真格名称速查图合并为单张",
+            "type": "bool",
+            "default": true,
+            "hint": "仅在关闭内置高清图后生效。开启时动态生成一张分组总览图；关闭后恢复旧版分页速查图。"
+          },
+          "shinkaku_reference_use_bundled_image": {
+            "description": "真格速查优先使用内置高清图",
+            "type": "bool",
+            "default": true,
+            "hint": "开启后直接发送插件 resources 中预先生成的五列高清 PNG，不在运行时重新渲染。关闭后才使用下方的动态单张、列数和分页设置。"
+          },
+          "shinkaku_reference_compact_columns": {
+            "description": "真格单张速查图列数",
+            "type": "int",
+            "default": 5,
+            "min": 4,
+            "max": 7,
+            "hint": "仅在关闭内置高清图并启用动态单张总览时生效。默认 5 列；列数越多，图片越短，但单列文字会更紧凑。"
+          },
+          "shinkaku_reference_entries_per_page": {
+            "description": "真格名称速查图每页条目数",
+            "type": "int",
+            "default": 50,
+            "min": 20,
+            "max": 200,
+            "hint": "仅在关闭内置高清图和“真格名称速查图合并为单张”后生效。速查图按作品和原站栏目分组；数值越大图片越长。"
+          },
+          "shinkaku_reference_columns": {
+            "description": "真格名称速查图列数",
+            "type": "int",
+            "default": 2,
+            "min": 1,
+            "max": 3,
+            "hint": "仅在关闭内置高清图和“真格名称速查图合并为单张”后生效。默认两列兼顾字号和图片高度；中文或日文较长时可改为 1 列。"
+          }
+        }
+      },
       "shinkaku_site_url": {
-        "description": "真格攻略 Wiki 站点地址",
         "type": "string",
         "default": "https://seesaawiki.jp/kirby_shinkaku",
-        "hint": "通常无需修改。请填写站点根地址，不要填写 /d/页面名 或 /search。"
+        "invisible": true
       },
       "shinkaku_timeout_seconds": {
-        "description": "真格攻略请求超时时间（秒）",
         "type": "float",
         "default": 15,
-        "min": 2,
-        "max": 60
+        "invisible": true
       },
       "shinkaku_cache_ttl_seconds": {
-        "description": "真格攻略查询缓存时间（秒）",
         "type": "int",
         "default": 3600,
-        "min": 0,
-        "max": 604800,
-        "hint": "包括攻略页面、站内搜索结果和日英用语对照表。设为 0 可关闭插件进程内缓存。"
+        "invisible": true
       },
       "shinkaku_reference_single_image": {
-        "description": "真格名称速查图合并为单张",
         "type": "bool",
         "default": true,
-        "hint": "仅在关闭内置高清图后生效。开启时动态生成一张分组总览图；关闭后恢复旧版分页速查图。"
+        "invisible": true
       },
       "shinkaku_reference_use_bundled_image": {
-        "description": "真格速查优先使用内置高清图",
         "type": "bool",
         "default": true,
-        "hint": "开启后直接发送插件 resources 中预先生成的五列高清 PNG，不在运行时重新渲染。关闭后才使用下方的动态单张、列数和分页设置。"
+        "invisible": true
       },
       "shinkaku_reference_compact_columns": {
-        "description": "真格单张速查图列数",
         "type": "int",
         "default": 5,
-        "min": 4,
-        "max": 7,
-        "hint": "仅在关闭内置高清图并启用动态单张总览时生效。默认 5 列；列数越多，图片越短，但单列文字会更紧凑。"
+        "invisible": true
       },
       "shinkaku_reference_entries_per_page": {
-        "description": "真格名称速查图每页条目数",
         "type": "int",
         "default": 50,
-        "min": 20,
-        "max": 200,
-        "hint": "仅在关闭内置高清图和“真格名称速查图合并为单张”后生效。速查图按作品和原站栏目分组；数值越大图片越长。"
+        "invisible": true
       },
       "shinkaku_reference_columns": {
-        "description": "真格名称速查图列数",
         "type": "int",
         "default": 2,
-        "min": 1,
-        "max": 3,
-        "hint": "仅在关闭内置高清图和“真格名称速查图合并为单张”后生效。默认两列兼顾字号和图片高度；中文或日文较长时可改为 1 列。"
+        "invisible": true
       },
       "shinkaku_proxy_url": {
-        "description": "可选真格攻略 Cloudflare Worker 中转地址",
         "type": "string",
         "default": "",
-        "hint": "留空时自动复用 WiKirby Worker 地址。真格攻略先直连，遇到 403、429、超时、网络错误或可重试服务器错误才改走中转。填写 Worker 根地址，不要添加页面路径。"
+        "invisible": true
       },
       "shinkaku_proxy_token": {
-        "description": "真格攻略 Cloudflare Worker 中转密钥",
         "type": "string",
         "default": "",
-        "hint": "对应 Worker 的 WIKIRBY_PROXY_TOKEN。留空时自动复用 WiKirby 中转密钥；只保存在本机配置中，不要提交到公开仓库。"
+        "invisible": true
+      }
+    },
+    "collapsed": true
+  },
+  "wiki_output_settings": {
+    "description": "百科输出、翻译与卡片",
+    "type": "object",
+    "collapsed": true,
+    "items": {
+      "wiki_text_command_use_forward": {
+        "description": "百科文本指令使用合并转发",
+        "type": "bool",
+        "default": true,
+        "hint": "开启后，卡比百科文本、卡比F文本和卡比真格文本会把完整文字按栏目拆成合并转发；关闭后发送普通文字消息。只影响显式“文本”指令，不改变三套百科各自的默认回复形式。"
+      },
+      "wiki_llm_vision_enabled": {
+        "description": "百科查询工具向模型附带页面原图",
+        "type": "bool",
+        "default": true,
+        "hint": "开启后，大模型调用卡比百科 / 卡比F / 卡比真格查询工具时，除了正文还会把页面首图和表格里的实机截图作为视觉输入一起交给模型，模型才能读出「記録集」这类把成绩直接写在图里的页面；关闭后模型只能看到纯文本，正文里仍会附上图片直链。"
+      },
+      "wiki_llm_vision_max_images": {
+        "description": "百科查询工具附带图片上限（张）",
+        "type": "int",
+        "default": 4,
+        "min": 0,
+        "max": 8,
+        "hint": "按「页面首图 → 表格截图」顺序取前 N 张，图片会先压缩再交给模型。张数越多消耗的视觉 token 越多；设为 0 等同于关闭上一项。"
+      },
+      "documents": {
+        "description": "HTML 文档与翻译校验",
+        "type": "object",
+        "collapsed": true,
+        "items": {
+          "wiki_document_translate_enabled": {
+            "description": "百科文档自动翻译为简体中文",
+            "type": "bool",
+            "default": true,
+            "hint": "开启后，文档指令会使用对应百科设置中的 AstrBot 翻译模型；关闭后文档保留原文。文档模式会读取完整可解析栏目，不受“显示详细资料”开关影响。"
+          },
+          "wiki_document_require_complete_translation": {
+            "description": "百科文档必须通过完整翻译校验",
+            "type": "bool",
+            "default": true,
+            "hint": "开启后，正文逐段校验并保留成功译文，只重试失败段落；段落顺序和空白由插件重建，术语与数字在翻译前锁定，标题、URL、强调和日文残留逐段检查。表格仍按完整行或项目纠错、拆分。最终仍有失败内容则拒绝生成半翻译文档，失败译文不会缓存。"
+          },
+          "wiki_document_include_image": {
+            "description": "百科文档嵌入页面首图",
+            "type": "bool",
+            "default": true,
+            "hint": "图片会以 data URI 写入单个 HTML 文件，接收者离线打开时仍能看到；真格攻略表格中的原始图标也会尽量内嵌。"
+          },
+          "wiki_document_retention_minutes": {
+            "description": "已生成百科文档保留时间（分钟）",
+            "type": "float",
+            "default": 1440,
+            "min": 0,
+            "max": 10080,
+            "hint": "插件会在下次生成文档时清理超过期限的 HTML 文件。设为 0 时不自动清理。"
+          }
+        }
+      },
+      "translation": {
+        "description": "翻译分块、超时与并发",
+        "type": "object",
+        "collapsed": true,
+        "items": {
+          "wiki_translation_chunk_chars": {
+            "description": "百科翻译单次分块字符数",
+            "type": "int",
+            "default": 6000,
+            "min": 1000,
+            "max": 20000,
+            "hint": "普通翻译和结构化表格按此大小分批。严格文档正文逐段翻译，每批保护后的文本最多 1800 字符；成功段落保留，只重试失败段落。"
+          },
+          "wiki_translation_min_chunk_chars": {
+            "description": "百科翻译自动重译最小分块字符数",
+            "type": "int",
+            "default": 800,
+            "min": 300,
+            "max": 5000,
+            "hint": "普通正文失败后递归拆小时的目标下限。即使当前块略小于此值，仍可根据日文残留样本进行一次定点纠错；结构化表格按完整行或项目拆分，不会切开单行。建议保持 600 至 1000。"
+          },
+          "wiki_translation_retry_depth": {
+            "description": "百科翻译失败自动拆分重试层数",
+            "type": "int",
+            "default": 2,
+            "min": 0,
+            "max": 4,
+            "hint": "严格文档正文最多重试此次数，每次仅处理未通过的段落并缩小批次；0 表示不重试。结构化表格仍按完整行或项目纠错、拆分。数值越大，模型调用次数和耗时也会增加。"
+          },
+          "wiki_translation_timeout_seconds": {
+            "description": "百科翻译单次模型调用超时（秒）",
+            "type": "int",
+            "default": 120,
+            "min": 10,
+            "max": 600,
+            "hint": "到时停止本次模型调用，按已有重试规则处理失败内容。模型供应商自己的超时若更短，会优先生效。"
+          },
+          "wiki_translation_concurrency": {
+            "description": "百科翻译同时调用模型的上限",
+            "type": "int",
+            "default": 2,
+            "min": 1,
+            "max": 4,
+            "hint": "严格正文的独立批次可同时翻译；插件的正文和表格翻译共用此上限。限流较严的供应商建议设为 1。"
+          }
+        }
+      },
+      "cards": {
+        "description": "卡片分页、清晰度与大小",
+        "type": "object",
+        "collapsed": true,
+        "items": {
+          "wiki_card_auto_paginate": {
+            "description": "超长百科卡片自动分页",
+            "type": "bool",
+            "default": true,
+            "hint": "普通页面保持单张；只有预计或实测超过安全阈值时，才按简介、栏目、语录和招式行分页，内容不会截断。"
+          },
+          "wiki_card_page_line_budget": {
+            "description": "百科卡片分页行预算",
+            "type": "int",
+            "default": 110,
+            "min": 60,
+            "max": 3000,
+            "hint": "数值越大，每页内容越多、图片越长。复杂页面可从 500 或 600 开始测试；若渲染结果超过百科卡片的高度、像素或文件大小安全阈值，插件仍会自动降低预算并重新分页。"
+          },
+          "wiki_card_resolution": {
+            "description": "百科卡片渲染清晰度",
+            "type": "string",
+            "options": [
+              "标准",
+              "高清（推荐）",
+              "超清"
+            ],
+            "default": "高清（推荐）",
+            "hint": "高清通常可在文字清晰度和 QQ 上传稳定性之间取得平衡；超清会显著增加像素和文件大小。渲染宽度超过 wiki_card_max_width_px 时会自动降低一级清晰度后重试。"
+          },
+          "wiki_card_image_format": {
+            "description": "百科卡片图片格式",
+            "type": "string",
+            "options": [
+              "JPEG",
+              "PNG"
+            ],
+            "default": "JPEG",
+            "hint": "JPEG 体积更小、发送更稳；PNG 更适合需要无损文字边缘的环境。"
+          },
+          "wiki_card_jpeg_quality": {
+            "description": "百科卡片 JPEG 质量",
+            "type": "int",
+            "default": 92,
+            "min": 60,
+            "max": 98
+          },
+          "wiki_card_max_width_px": {
+            "description": "百科卡片安全宽度（像素）",
+            "type": "int",
+            "default": 2160,
+            "min": 0,
+            "max": 20000
+          },
+          "wiki_card_max_height_px": {
+            "description": "百科卡片安全高度（像素）",
+            "type": "int",
+            "default": 8000,
+            "min": 0,
+            "max": 50000
+          },
+          "wiki_card_max_megapixels": {
+            "description": "百科卡片安全总像素（百万像素）",
+            "type": "float",
+            "default": 18,
+            "min": 0,
+            "max": 200
+          },
+          "wiki_card_max_bytes_mb": {
+            "description": "百科卡片安全文件大小（MiB）",
+            "type": "float",
+            "default": 8,
+            "min": 0,
+            "max": 100,
+            "hint": "这些阈值是针对 OneBot 协议端/QQNT 的保守兜底，不是 QQ 官方公布的硬限制；设为 0 可关闭对应检查。"
+          }
+        }
       }
     }
   },
   "terminology_settings": {
-    "description": "卡比百科名称库设置",
+    "description": "百科名称库",
     "type": "object",
     "items": {
       "terminology_enabled": {
@@ -866,133 +1583,11 @@
         "default": false,
         "hint": "开启后记录每个百科文本块匹配到的术语数和出现次数，便于维护名称库；不会记录完整百科正文。"
       }
-    }
-  },
-  "daily_intro_settings": {
-    "description": "每日盟友介绍（独立定时与白名单）",
-    "type": "object",
-    "items": {
-      "daily_ally_intro_enabled": {
-        "description": "启用每日盟友介绍",
-        "type": "bool",
-        "default": false,
-        "hint": "使用 AstrBot 定时唤醒与当前会话配置的人格：先发角色卡，再依据真实资料介绍角色并表达感想。不扣抽取次数，不写任何收藏；启用后替换同目标群的旧 Bot 定时抽卡。"
-      },
-      "daily_ally_intro_group_whitelist": {
-        "description": "每日盟友介绍的群会话白名单",
-        "type": "list",
-        "default": [],
-        "hint": "独立于今日盟友群白名单。填完整群 UMO，例如 default:GroupMessage:932436510；官方平台填写对应平台 ID 和群 OpenID。空名单不发送介绍。仅白名单群会创建定时任务。"
-      },
-      "daily_ally_intro_times": {
-        "description": "每日盟友介绍时间",
-        "type": "list",
-        "default": ["12:20", "21:05"],
-        "hint": "24 小时制 HH:MM，可填多个时间。每群每时段每天只介绍一次，当天优先选择不同角色；保存配置重载后更新 AstrBot 定时任务。"
-      },
-      "daily_ally_intro_timezone": {
-        "description": "每日盟友介绍时区",
-        "type": "string",
-        "default": "Asia/Shanghai"
-      }
-    }
-  },
-  "qq_official_settings": {
-    "description": "QQ 官方 Bot 富文本与按钮",
-    "type": "object",
-    "items": {
-      "qq_official_enabled": {
-        "description": "启用 QQ 官方 Bot 增强输出",
-        "type": "bool",
-        "default": true,
-        "hint": "适用于 qq_official / qq_official_webhook。群聊、单聊原生 Markdown 已开放；频道需相应权限。明确被平台拒绝时自动回退，不影响已保存的抽取结果。"
-      },
-      "qq_official_image_delivery": {
-        "description": "图文发送方式",
-        "type": "string",
-        "default": "QQ 官方图片存储",
-        "options": ["QQ 官方图片存储", "自建图床外链"],
-        "hint": "仅用于 QQ 官方 Bot 增强输出。自建图床外链需在同一 AstrBot 启用图床摆渡 v1.1.0 或更新版本，将 astrbot_plugin_kirby_catalog 加入其跨插件来源白名单，并确保图床返回公网 HTTPS 图片直链。外链不可用时，优先用官方素材恢复原图文；仍无法内嵌时保留 Markdown 和可用按钮，并尝试单独发图。"
-      },
-      "qq_official_draw_card": {
-        "description": "QQ 官方 Bot 抽取默认使用卡牌",
-        "type": "bool",
-        "default": true,
-        "hint": "开启后，QQ 官方 Bot 的文字＋素材模式会升级为精美卡牌，并沿用原有卡面主题与两套随机池。卡片＋文字仍保留自定义完整文案；关闭后遵循原输出方式。"
-      },
-      "qq_official_auto_migrate_by_name": {
-        "description": "按唯一资料昵称自动迁移旧收藏",
-        "type": "bool",
-        "default": false,
-        "hint": "旧 OneBot 管理员先执行“采集盟友迁移资料 全部”，逐账号请求 QQ 昵称与群名片接口跳过缓存；用“迁移采集报告”查看具体失败项。将插件数据目录搬到新服务器，绑定新旧群后开启此项。官方首次抽卡使用实际收到的 author.username 精确匹配唯一资料昵称，内部绑定码不显示；成功恢复或未匹配时说明原因，同一原因不重复提示。名称可改，仍可能错配；默认关闭，也可使用专属码验证。合并前保存最近 20 份快照。"
-      },
-      "qq_official_card_display_width": {
-        "description": "卡牌在消息中的最大显示宽度（px）",
-        "type": "int",
-        "default": 240,
-        "min": 120,
-        "max": 480,
-        "hint": "仅调整 QQ 官方 Markdown 中卡牌的展示尺寸，和高度限制一起等比缩放；上传图片保留现有分辨率，点开仍可放大查看。其他图片使用下方独立的图片显示宽高限制。"
-      },
-      "qq_official_card_display_height": {
-        "description": "卡牌在消息中的最大显示高度（px）",
-        "type": "int",
-        "default": 420,
-        "min": 200,
-        "max": 1200,
-        "hint": "限制长卡牌的聊天占用高度，不裁剪、不拉伸。默认卡牌完整显示在 240×420 px 范围内；希望更大时同时提高宽高配置。"
-      },
-      "qq_official_image_display_width": {
-        "description": "其他图片在消息中的最大显示宽度（px）",
-        "type": "int",
-        "default": 480,
-        "min": 120,
-        "max": 960,
-        "hint": "用于猜盟友题目、角色素材、图鉴和百科等非卡牌图片。与高度一起等比缩放，不放大小图，不裁剪；仅调整 Markdown 展示尺寸。"
-      },
-      "qq_official_image_display_height": {
-        "description": "其他图片在消息中的最大显示高度（px）",
-        "type": "int",
-        "default": 420,
-        "min": 200,
-        "max": 1200,
-        "hint": "同时限制竖图和长图的聊天占用高度，默认完整显示在 480×420 px 范围内。上传图片保留现有分辨率，点开可放大查看。卡牌继续使用上方独立的卡牌宽高设置。"
-      },
-      "qq_official_markdown_mode": {
-        "description": "Markdown 发送方式",
-        "type": "string",
-        "default": "原生 Markdown",
-        "options": ["原生 Markdown", "模板 Markdown"],
-        "hint": "群聊和单聊推荐原生 Markdown；模板模式需填写已通过审核的模板 ID，并提供可放入完整内容的参数。模板 ID 留空时使用原生 Markdown。"
-      },
-      "qq_official_markdown_template_id": {
-        "description": "Markdown 模板 ID",
-        "type": "string",
-        "default": "",
-        "hint": "仅模板 Markdown 模式使用。模板应以一个参数承载完整内容；无需填写 AppID、AppSecret 或 OpenAPI Key，插件复用 AstrBot 的 QQ 官方平台认证。"
-      },
-      "qq_official_markdown_template_key": {
-        "description": "Markdown 模板内容参数名",
-        "type": "string",
-        "default": "content",
-        "hint": "与模板内 {{.content}} 的参数名一致；自定义参数名时在此填写。"
-      },
-      "qq_official_buttons_enabled": {
-        "description": "附加操作按钮",
-        "type": "bool",
-        "default": true,
-        "hint": "抽卡提供再抽一次、我的图鉴、素材、简介和百科；猜盟友提供开始猜，点击后预填指令，补名字再发送；长内容提供翻页。自定义按钮权限与 Markdown 权限独立，未开通会自动回退为可手动发送的简短指令。"
-      },
-      "qq_official_keyboard_template_id": {
-        "description": "可选按钮模板 ID",
-        "type": "string",
-        "default": "",
-        "hint": "无自定义按钮权限但有已审核按钮模板时可填写。静态模板不能代入角色编号或翻页令牌，插件会同时显示当前角色和翻页指令；留空使用动态指令按钮。"
-      }
-    }
+    },
+    "collapsed": true
   },
   "data_settings": {
-    "description": "数据兼容设置",
+    "description": "旧资料与身份迁移",
     "type": "object",
     "items": {
       "image_base_url": {
@@ -1006,7 +1601,19 @@
         "type": "string",
         "default": "",
         "hint": "仅在管理员执行“星之卡比图鉴迁移”时读取。旧插件使用标准 data/plugins/astrbot_plugin_AnimeWife 目录时无需填写；日常启动和重载不会扫描旧目录。"
+      },
+      "qq_official_auto_migrate_by_name": {
+        "description": "按唯一资料昵称自动迁移旧收藏",
+        "type": "bool",
+        "default": false,
+        "hint": "旧 OneBot 管理员先执行“采集盟友迁移资料 全部”，逐账号请求 QQ 昵称与群名片接口跳过缓存；用“迁移采集报告”查看具体失败项。将插件数据目录搬到新服务器，绑定新旧群后开启此项。官方首次抽卡使用实际收到的 author.username 精确匹配唯一资料昵称，内部绑定码不显示；成功恢复或未匹配时说明原因，同一原因不重复提示。名称可改，仍可能错配；默认关闭，也可使用专属码验证。合并前保存最近 20 份快照。"
       }
-    }
+    },
+    "collapsed": true
+  },
+  "config_layout_migrated": {
+    "type": "bool",
+    "default": false,
+    "invisible": true
   }
 }

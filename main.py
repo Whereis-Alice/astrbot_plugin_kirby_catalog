@@ -79,6 +79,7 @@ from .media_delivery import (
     prepare_image_for_delivery,
     stage_local_image,
 )
+from .plugin_settings import get_setting, migrate_layout
 from .qq_official import (
     Action as QQAction,
 )
@@ -272,7 +273,7 @@ class WikiTranslationIncompleteError(RuntimeError):
     PLUGIN_ID,
     "Whereis-Alice",
     "星之卡比盟友抽取、收藏图鉴与三百科查询插件",
-    "4.14.3",
+    "4.15.0",
     "https://github.com/Whereis-Alice/astrbot_plugin_kirby_catalog",
 )
 class KirbyCatalogPlugin(Star):
@@ -282,6 +283,12 @@ class KirbyCatalogPlugin(Star):
         startup_started = time.perf_counter()
         super().__init__(context)
         self.config = config or {}
+        save_config = getattr(self.config, "save_config", None)
+        if callable(save_config) and migrate_layout(self.config):
+            try:
+                save_config()
+            except OSError:
+                logger.warning("[%s] 无法保存新配置分组，下次加载时会重试", PLUGIN_ID)
         data_dir = Path(StarTools.get_data_dir(PLUGIN_ID))
         catalog_started = time.perf_counter()
         self.store = CatalogStore(
@@ -547,30 +554,7 @@ class KirbyCatalogPlugin(Star):
         return result
 
     def _config_value(self, key: str, default: Any) -> Any:
-        try:
-            value = self.config.get(key, default)
-        except AttributeError:
-            try:
-                value = self.config[key]
-            except (KeyError, TypeError):
-                value = default
-        if value == default and hasattr(self.config, "get"):
-            for section_name in (
-                "draw_settings",
-                "delivery_settings",
-                "data_settings",
-                "wikirby_settings",
-                "fandom_settings",
-                "shinkaku_settings",
-                "terminology_settings",
-                "qq_official_settings",
-                "daily_intro_settings",
-            ):
-                section = self.config.get(section_name, {})
-                if hasattr(section, "get") and key in section:
-                    value = section[key]
-                    break
-        return default if value is None else value
+        return get_setting(self.config, key, default)
 
     @staticmethod
     def _group_id(event: AstrMessageEvent) -> str:
